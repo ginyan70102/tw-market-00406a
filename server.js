@@ -242,6 +242,105 @@ function parseWantGooItem(item, symbol, inputSymbol, name = '', isIndex = false)
   };
 }
 
+function parseTwseItem(item, symbol, inputSymbol, isIndex = false) {
+  if (!item) return null;
+  const firstPos = str => {
+    if (!str || str === '-') return null;
+    for (const p of str.split('_')) {
+      if (p && p !== '-' && Number(p) > 0) return p;
+    }
+    return null;
+  };
+  const bPrice = firstPos(item.b);
+  const aPrice = firstPos(item.a);
+  const hasMarketBuy = item.b && /^0+(\.0+)?_/.test(item.b) && (!item.a || item.a === '-');
+  const hasMarketSell = item.a && /^0+(\.0+)?_/.test(item.a) && (!item.b || item.b === '-');
+
+  let rawPrice = null;
+  if (item.z && item.z !== '-') rawPrice = item.z;
+  else if (item.pz && item.pz !== '-') rawPrice = item.pz;
+  else if (hasMarketBuy && item.u && item.u !== '-') rawPrice = item.u;
+  else if (hasMarketSell && item.w && item.w !== '-') rawPrice = item.w;
+  else if (bPrice) rawPrice = bPrice;
+  else if (aPrice) rawPrice = aPrice;
+  else rawPrice = item.y;
+
+  if (!rawPrice || rawPrice === '-' || Number(rawPrice) <= 0) return null;
+  const price = Number(rawPrice);
+  const prev = item.y && item.y !== '-' ? Number(item.y) : price;
+  const diff = price - prev;
+  const pct = prev !== 0 ? (diff / prev) * 100 : 0;
+  const high = item.h && item.h !== '-' ? Number(item.h) : price;
+  const low = item.l && item.l !== '-' ? Number(item.l) : price;
+  const vol = item.v && item.v !== '-' ? Number(item.v) : null;
+  const d = item.d && item.d.length === 8 ? `${item.d.slice(0, 4)}-${item.d.slice(4, 6)}-${item.d.slice(6, 8)}` : '';
+  const hasPz = Boolean(item.pz && item.pz !== '-');
+  const noMatchYet = !item.z || item.z === '-';
+  const ceil = item.u && item.u !== '-' ? Number(item.u) : 0;
+  const floor = item.w && item.w !== '-' ? Number(item.w) : 0;
+
+  return {
+    ok: true,
+    symbol,
+    input: inputSymbol,
+    name: item.n || symbol,
+    currency: isIndex ? 'PTS' : 'TWD',
+    price: Number(price.toFixed(2)),
+    prevClose: Number(prev.toFixed(2)),
+    change: Number(diff.toFixed(2)),
+    changePct: Number(pct.toFixed(2)),
+    dayHigh: Number(high.toFixed(2)),
+    dayLow: Number(low.toFixed(2)),
+    volume: vol,
+    volUnit: '張',
+    marketTime: `${d} ${item.t || ''}`.trim(),
+    state: getTwMarketState(isIndex, d, hasPz, noMatchYet),
+    isLimitUp: !isIndex && ceil > 0 && price >= ceil,
+    isLimitDown: !isIndex && floor > 0 && price <= floor,
+  };
+}
+
+async function fetchTwBatchFallback(symbols, includeSectors = false) {
+  const twseCh = [];
+  const cnyesCh = [];
+  for (const sym of symbols) {
+    const m = sym.match(/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/);
+    if (!m) continue;
+    const code = m[1];
+    const sfx = m[3];
+    cnyesCh.push(`TWS:${code}:STOCK`);
+    if (sfx === 'TW') twseCh.push(`tse_${code}.tw`);
+    else if (sfx === 'TWO') twseCh.push(`otc_${code}.tw`);
+    else { twseCh.push(`tse_${code}.tw`); twseCh.push(`otc_${code}.tw`); }
+  }
+  if (includeSectors) {
+    for (const sec of SECTOR_LIST) twseCh.push(`tse_${sec.code.toLowerCase()}.tw`);
+  }
+
+  const tsNonce = Date.now();
+  const twseChunks = [];
+  const uniqTwse = [...new Set(twseCh)];
+  for (let i = 0; i < uniqTwse.length; i += 30) twseChunks.push(uniqTwse.slice(i, i + 30));
+  const cnyesChunks = [];
+  const uniqCnyes = [...new Set(cnyesCh)];
+  for (let i = 0; i < uniqCnyes.length; i += 35) cnyesChunks.push(uniqCnyes.slice(i, i + 35));
+
+  const [twsePages, cnyesPages] = await Promise.all([
+    Promise.all(twseChunks.map(ch => fetchJson(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${ch.join('|')}&_=${tsNonce}`, { Referer: 'https://mis.twse.com.tw/stock/fibest.jsp' }, 4500).catch(() => null))),
+    Promise.all(cnyesChunks.map(ch => fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${ch.join(',')}?_=${tsNonce}`, {}, 4500).catch(() => null))),
+  ]);
+
+  const twseMap = new Map();
+  for (const page of twsePages) {
+    for (const item of page?.msgArray || []) if (item.c) twseMap.set(String(item.c), item);
+  }
+  const cnyesMap = new Map();
+  for (const page of cnyesPages) {
+    for (const item of page?.data || []) if (item['0']) cnyesMap.set(String(item['0']), item);
+  }
+  return { twseMap, cnyesMap };
+}
+
 function parseCnyesItem(item, symbol, inputSymbol, isIndex = false) {
   if (!item || item['6'] == null) return null;
   const price = Number(item['6']);
@@ -517,7 +616,9 @@ async function getMarketParallel(stockSymbols) {
   };
 
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const twSymbols = stockSymbols.filter(s => /^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
   const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
+  const fbPromise = wgMap ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, true);
 
   const yahooMacroEntries = await Promise.all(
     Object.entries(macroSpecs).map(async ([k, sym]) => {
@@ -544,10 +645,11 @@ async function getMarketParallel(stockSymbols) {
   const usMap = Object.fromEntries(usStockEntries);
 
   const tsNonce = Date.now();
-  const [cnyesRes, txf1, txf0] = await Promise.all([
+  const [cnyesRes, txf1, txf0, fbMaps] = await Promise.all([
     fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:TSE01:INDEX,TWS:OTC01:INDEX,TWF:TXF:FUTURES?_=${tsNonce}`, {}, 4000).catch(() => null),
     fetchTaifexPost('1').catch(() => null),
     fetchTaifexPost('0').catch(() => null),
+    fbPromise,
   ]);
 
   const cnyesMap = {};
@@ -568,6 +670,7 @@ async function getMarketParallel(stockSymbols) {
   const heatmap = [];
   for (const sec of SECTOR_LIST) {
     let parsed = wgMap ? parseWantGooItem(wgMap.get(sec.wg), sec.code, sec.code, sec.name, true) : null;
+    if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(sec.code.toLowerCase()), sec.code, sec.code, true);
     parsed = resolveFreshQuote(`SEC:${sec.code}`, parsed, true, true);
     if (parsed && parsed.ok) {
       heatmap.push({ code: sec.code, name: sec.name, price: parsed.price, changePct: parsed.changePct });
@@ -604,7 +707,9 @@ async function getMarketParallel(stockSymbols) {
       const code = m[1];
       const sfx = m[3] || 'TW';
       const nm = twNames.get(code) || code;
-      const parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      let parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym);
+      if (!parsed) parsed = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, sym);
       return resolveFreshQuote(`STK:${sym}`, parsed, true, false) || { ok: false, symbol: sym, input: sym };
     }
     return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
@@ -623,17 +728,21 @@ async function getMarketParallel(stockSymbols) {
 async function getWatchlistOnly(stockSymbols) {
   if (!stockSymbols.length) return [];
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const twSymbols = stockSymbols.filter(s => /^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
   const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
-  const usEntries = await Promise.all(
-    usStocks.map(async sym => {
-      try {
-        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d&includePrePost=true`, {}, 4000);
-        return [sym, parseYahooJson(j, sym, sym, 0) || { ok: false, symbol: sym, input: sym }];
-      } catch {
-        return [sym, { ok: false, symbol: sym, input: sym }];
-      }
-    })
-  );
+  const [fbMaps, usEntries] = await Promise.all([
+    wgMap ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, false),
+    Promise.all(
+      usStocks.map(async sym => {
+        try {
+          const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d&includePrePost=true`, {}, 4000);
+          return [sym, parseYahooJson(j, sym, sym, 0) || { ok: false, symbol: sym, input: sym }];
+        } catch {
+          return [sym, { ok: false, symbol: sym, input: sym }];
+        }
+      })
+    ),
+  ]);
   const usMap = Object.fromEntries(usEntries);
 
   return stockSymbols.map(sym => {
@@ -642,7 +751,9 @@ async function getWatchlistOnly(stockSymbols) {
       const code = m[1];
       const sfx = m[3] || 'TW';
       const nm = twNames.get(code) || code;
-      const parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      let parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym);
+      if (!parsed) parsed = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, sym);
       return resolveFreshQuote(`STK:${sym}`, parsed, true, false) || { ok: false, symbol: sym, input: sym };
     }
     return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
@@ -662,7 +773,11 @@ async function fetchSingleQuote(symbol) {
       } catch { sfx = 'TW'; }
     }
     const nm = twNames.get(code) || code;
-    const parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, symbol, nm) : null;
+    let parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, symbol, nm) : null;
+    if (!parsed) {
+      const fb = await fetchTwBatchFallback([`${code}.${sfx}`], false);
+      parsed = parseTwseItem(fb.twseMap.get(code), `${code}.${sfx}`, symbol) || parseCnyesItem(fb.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, symbol);
+    }
     if (parsed) return parsed;
   }
   const candidates = /^\d{4,6}[A-Za-z]?$/.test(symbol) ? [`${symbol}.TW`, `${symbol}.TWO`] : [symbol];
@@ -815,6 +930,7 @@ async function getEtf00406aNav() {
   if (!cons.ok) return { ok: false, error: '無法取得 00406A 持股資料' };
 
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const fbMaps = wgMap ? { twseMap: new Map(), cnyesMap: new Map() } : await fetchTwBatchFallback(cons.etf00406a.map(e => e.symbol), false);
   const tsNonce = Date.now();
   const needCtbc = !ctbcCache || Date.now() - ctbcCacheTime >= 45000;
 
@@ -841,6 +957,8 @@ async function getEtf00406aNav() {
     const code = entry.symbol.split('.')[0];
     const nm = twNames.get(code) || entry.name;
     let q = wgMap ? parseWantGooItem(wgMap.get(code), entry.symbol, entry.symbol, nm) : null;
+    if (!q) q = parseTwseItem(fbMaps.twseMap.get(code), entry.symbol, entry.symbol);
+    if (!q) q = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), entry.symbol, entry.symbol);
     q = resolveFreshQuote(`STK:${entry.symbol}`, q, true, false);
     const shares = Number(entry.shares || 0);
     const chg = q?.ok ? Number(q.change) : 0;
