@@ -1,0 +1,1013 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = parseInt(process.env.PORT || '8765', 10);
+const DIR = __dirname;
+const VIX_CACHE_FILE = path.join(DIR, 'vix_cache.json');
+const CONS_CACHE_FILE = path.join(DIR, 'constituents_cache.json');
+
+const quoteCache = new Map();
+let vixCache = loadJsonSafe(VIX_CACHE_FILE);
+let vixCacheTime = 0;
+let briefingCache = null;
+let briefingCacheTime = 0;
+let ctbcCache = null;
+let ctbcCacheTime = 0;
+let etf00406aCache = null;
+let etf00406aCacheTime = 0;
+let wgQuoteMap = null;
+let wgQuoteTime = 0;
+let twNameMap = null;
+
+function loadJsonSafe(filePath) {
+  try {
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    }
+  } catch {}
+  return null;
+}
+
+function saveJsonSafe(filePath, obj) {
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(obj), 'utf8');
+  } catch {}
+}
+
+// Always compute Taiwan (Asia/Taipei, UTC+8) wall-clock time regardless of cloud server timezone
+function getTwDateParts(date = new Date()) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    weekday: 'short',
+    hour12: false,
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(date)) parts[p.type] = p.value;
+  const hour = parseInt(parts.hour === '24' ? '0' : parts.hour, 10);
+  const minute = parseInt(parts.minute, 10);
+  const second = parseInt(parts.second, 10);
+  const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
+  const yyyymmdd = `${parts.year}${parts.month}${parts.day}`;
+  const hhmmss = `${String(hour).padStart(2, '0')}:${parts.minute}:${parts.second}`;
+  const isWeekday = parts.weekday !== 'Sat' && parts.weekday !== 'Sun';
+  return {
+    year: parts.year,
+    month: parts.month,
+    day: parts.day,
+    hour,
+    minute,
+    second,
+    twNow: hour * 100 + minute,
+    dateStr,
+    yyyymmdd,
+    fullStr: `${dateStr} ${hhmmss}`,
+    isWeekday,
+  };
+}
+
+function formatUnixToTw(unixSec) {
+  return getTwDateParts(new Date(unixSec * 1000)).fullStr;
+}
+
+function formatMsToTw(ms) {
+  return getTwDateParts(new Date(ms)).fullStr;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        ...(options.headers || {}),
+      },
+    });
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchText(url, headers = {}, timeoutMs = 4500) {
+  const res = await fetchWithTimeout(url, { headers }, timeoutMs);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.text();
+}
+
+async function fetchJson(url, headers = {}, timeoutMs = 4500) {
+  const txt = await fetchText(url, headers, timeoutMs);
+  return JSON.parse(txt);
+}
+
+function getTwMarketState(isIndex = false, dateStr = '', hasPz = false, noMatchYet = false) {
+  const tw = getTwDateParts();
+  const isToday = !dateStr || dateStr === tw.dateStr;
+  if (tw.isWeekday && isToday && tw.twNow >= 830 && tw.twNow < 900) {
+    if (isIndex) return '未開盤';
+    return hasPz ? '盤前試撮' : '未開盤';
+  }
+  if (tw.isWeekday && isToday && tw.twNow >= 900 && tw.twNow <= 1335) {
+    if (!isIndex && noMatchYet && hasPz && tw.twNow >= 1325) return '收盤試撮';
+    return '盤中';
+  }
+  return '已收盤';
+}
+
+function calcTwEstVolume(volume) {
+  if (!volume || volume <= 0) return null;
+  const tw = getTwDateParts();
+  if (tw.isWeekday && tw.twNow >= 900 && tw.twNow < 1330) {
+    let elapsed = (tw.hour - 9) * 60 + tw.minute + tw.second / 60.0;
+    elapsed = Math.max(1.0, Math.min(270.0, elapsed));
+    const curve = [
+      [0, 0], [5, 0.09], [15, 0.165], [30, 0.245], [60, 0.385],
+      [90, 0.495], [120, 0.58], [150, 0.655], [180, 0.725],
+      [210, 0.8], [240, 0.885], [265, 0.96], [270, 1.0],
+    ];
+    let cumShare = 1.0;
+    for (let i = 1; i < curve.length; i++) {
+      const [m0, s0] = curve[i - 1];
+      const [m1, s1] = curve[i];
+      if (elapsed <= m1) {
+        cumShare = s0 + ((elapsed - m0) / (m1 - m0)) * (s1 - s0);
+        break;
+      }
+    }
+    return Math.round(volume / Math.max(0.05, cumShare));
+  }
+  return Math.round(volume);
+}
+
+function resolveFreshQuote(cacheKey, candidate, refreshTwState = false, isIndex = false) {
+  const cached = quoteCache.get(cacheKey);
+  let chosen = null;
+  if (candidate && candidate.ok) {
+    if (cached && cached.ok && cached.marketTime && candidate.marketTime && candidate.marketTime < cached.marketTime) {
+      chosen = cached;
+    } else {
+      quoteCache.set(cacheKey, candidate);
+      chosen = candidate;
+    }
+  } else if (cached && cached.ok) {
+    chosen = cached;
+  } else {
+    chosen = candidate;
+  }
+
+  if (refreshTwState && chosen && chosen.ok) {
+    const dPart = chosen.marketTime && chosen.marketTime.length >= 10 ? chosen.marketTime.slice(0, 10) : '';
+    chosen.state = getTwMarketState(isIndex, dPart);
+  }
+  return chosen;
+}
+
+async function getTwNameMap() {
+  if (twNameMap && twNameMap.size > 100) return twNameMap;
+  try {
+    const arr = await fetchJson('https://www.wantgoo.com/investrue/all-alive', {
+      Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent',
+    }, 5000);
+    const map = new Map();
+    for (const item of arr) {
+      if (item.id && item.name) map.set(String(item.id), String(item.name));
+    }
+    if (map.size > 100) twNameMap = map;
+  } catch {}
+  return twNameMap || new Map();
+}
+
+async function getWantGooQuoteMap() {
+  const now = Date.now();
+  if (wgQuoteMap && now - wgQuoteTime < 8000) return wgQuoteMap;
+  try {
+    const arr = await fetchJson('https://www.wantgoo.com/investrue/all-quote-info', {
+      Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent',
+    }, 5000);
+    const map = new Map();
+    for (const item of arr) {
+      if (item.id) map.set(String(item.id), item);
+    }
+    if (map.size > 100) {
+      wgQuoteMap = map;
+      wgQuoteTime = now;
+    }
+  } catch {}
+  return wgQuoteMap;
+}
+
+function parseWantGooItem(item, symbol, inputSymbol, name = '', isIndex = false) {
+  if (!item || item.close == null || Number(item.close) <= 0) return null;
+  const price = Number(item.close);
+  const prev = item.previousClose && Number(item.previousClose) > 0 ? Number(item.previousClose) : price;
+  const diff = price - prev;
+  const pct = prev !== 0 ? (diff / prev) * 100 : 0;
+  const high = item.high && Number(item.high) > 0 ? Number(item.high) : price;
+  const low = item.low && Number(item.low) > 0 ? Number(item.low) : price;
+  const vol = isIndex
+    ? (item.millionAmount && Number(item.millionAmount) > 0 ? Math.round(Number(item.millionAmount) * 1e6) : null)
+    : (item.volume != null ? Number(item.volume) : null);
+  const ts = item.time ? formatMsToTw(Number(item.time)) : getTwDateParts().fullStr;
+  const state = getTwMarketState(isIndex, ts.slice(0, 10));
+  const ceil = item.ceil && Number(item.ceil) > 0 ? Number(item.ceil) : 0;
+  const floor = item.floor && Number(item.floor) > 0 ? Number(item.floor) : 0;
+
+  return {
+    ok: true,
+    symbol,
+    input: inputSymbol,
+    name: name || symbol,
+    currency: isIndex ? 'PTS' : 'TWD',
+    price: Number(price.toFixed(2)),
+    prevClose: Number(prev.toFixed(2)),
+    change: Number(diff.toFixed(2)),
+    changePct: Number(pct.toFixed(2)),
+    dayHigh: Number(high.toFixed(2)),
+    dayLow: Number(low.toFixed(2)),
+    volume: vol,
+    volUnit: '張',
+    marketTime: ts,
+    state,
+    isLimitUp: !isIndex && ceil > 0 && price >= ceil,
+    isLimitDown: !isIndex && floor > 0 && price <= floor,
+  };
+}
+
+function parseCnyesItem(item, symbol, inputSymbol, isIndex = false) {
+  if (!item || item['6'] == null) return null;
+  const price = Number(item['6']);
+  const prev = item['21'] != null ? Number(item['21']) : price;
+  const diff = item['11'] != null ? Number(item['11']) : price - prev;
+  const pct = item['56'] != null ? Number(item['56']) : (prev !== 0 ? (diff / prev) * 100 : 0);
+  const high = item['12'] != null ? Number(item['12']) : price;
+  const low = item['13'] != null ? Number(item['13']) : price;
+  const vol = item['800001'] != null ? Number(item['800001']) : null;
+  const ts = item['200007'] ? formatUnixToTw(Number(item['200007'])) : getTwDateParts().fullStr;
+  return {
+    ok: true,
+    symbol,
+    input: inputSymbol,
+    name: item['200009'] || symbol,
+    currency: isIndex ? 'PTS' : 'TWD',
+    price: Number(price.toFixed(2)),
+    prevClose: Number(prev.toFixed(2)),
+    change: Number(diff.toFixed(2)),
+    changePct: Number(pct.toFixed(2)),
+    dayHigh: Number(high.toFixed(2)),
+    dayLow: Number(low.toFixed(2)),
+    volume: vol,
+    volUnit: '張',
+    marketTime: ts,
+    state: getTwMarketState(isIndex, ts.slice(0, 10)),
+  };
+}
+
+function extractYahooSeries(result, maxPoints = 50, includeTimeLabel = false) {
+  const series = [];
+  try {
+    const tsList = result.timestamp || [];
+    const closeList = result.indicators?.quote?.[0]?.close || [];
+    const valid = [];
+    for (let i = 0; i < tsList.length; i++) {
+      if (closeList[i] != null) {
+        const pt = { value: Number(Number(closeList[i]).toFixed(4)) };
+        if (includeTimeLabel) pt.time = formatUnixToTw(tsList[i]).slice(5, 16);
+        valid.push(pt);
+      }
+    }
+    if (valid.length === 0) return series;
+    const step = Math.max(1, Math.floor(valid.length / maxPoints));
+    for (let i = 0; i < valid.length; i += step) series.push(valid[i]);
+    if (series[series.length - 1].value !== valid[valid.length - 1].value) {
+      series.push(valid[valid.length - 1]);
+    }
+  } catch {}
+  return series;
+}
+
+function parseYahooJson(res, symbol, inputSymbol, maxSeries = 40) {
+  try {
+    const result = res?.chart?.result?.[0];
+    if (!result || !result.meta) return null;
+    const meta = result.meta;
+    let price = Number(meta.regularMarketPrice);
+    let prevClose = meta.chartPreviousClose != null ? Number(meta.chartPreviousClose) : (meta.previousClose != null ? Number(meta.previousClose) : price);
+    let change = price - prevClose;
+    let changePct = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+    const dayHigh = meta.regularMarketDayHigh != null ? Number(meta.regularMarketDayHigh) : price;
+    const dayLow = meta.regularMarketDayLow != null ? Number(meta.regularMarketDayLow) : price;
+    const vol = meta.regularMarketVolume != null ? Number(meta.regularMarketVolume) : null;
+    let marketTime = meta.regularMarketTime ? formatUnixToTw(meta.regularMarketTime) : getTwDateParts().fullStr;
+
+    let state = '盤中';
+    if (symbol === 'BTC-USD') {
+      state = '24H';
+    } else if (meta.currentTradingPeriod) {
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const { pre, regular: reg, post } = meta.currentTradingPeriod;
+      if (reg && nowUnix >= reg.start && nowUnix <= reg.end) {
+        state = '盤中';
+      } else {
+        const tsList = result.timestamp || [];
+        const closeList = result.indicators?.quote?.[0]?.close || [];
+        let extPrice = null;
+        let extTs = 0;
+        for (let i = tsList.length - 1; i >= 0; i--) {
+          if (closeList[i] != null) {
+            extPrice = Number(closeList[i]);
+            extTs = Number(tsList[i]);
+            break;
+          }
+        }
+        const regTime = meta.regularMarketTime ? Number(meta.regularMarketTime) : 0;
+        const applyExt = () => {
+          if (extPrice != null && extTs > regTime) {
+            prevClose = price;
+            price = extPrice;
+            change = price - prevClose;
+            changePct = prevClose !== 0 ? (change / prevClose) * 100 : 0;
+            marketTime = formatUnixToTw(extTs);
+          }
+        };
+        if (pre && nowUnix >= pre.start && nowUnix < pre.end) {
+          state = '盤前';
+          applyExt();
+        } else if (post && reg && nowUnix > reg.end && nowUnix <= post.end) {
+          state = '盤後';
+          applyExt();
+        } else {
+          state = '已收盤';
+          if (extPrice != null && extTs > regTime) {
+            state = '盤後收';
+            applyExt();
+          }
+        }
+      }
+    }
+
+    const series = maxSeries > 0 ? extractYahooSeries(result, maxSeries, false) : [];
+    return {
+      ok: true,
+      symbol,
+      input: inputSymbol,
+      name: meta.shortName || meta.longName || symbol,
+      currency: meta.currency,
+      exchange: meta.exchangeName,
+      price: Number(price.toFixed(4)),
+      prevClose: Number(prevClose.toFixed(4)),
+      change: Number(change.toFixed(4)),
+      changePct: Number(changePct.toFixed(2)),
+      dayHigh: Number(dayHigh.toFixed(4)),
+      dayLow: Number(dayLow.toFixed(4)),
+      volume: vol,
+      volUnit: '股',
+      marketTime,
+      state,
+      series,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseTaifexTxf(resp1, resp0) {
+  let best = null;
+  let bestStamp = '';
+  for (const entry of [{ mt: '1', data: resp1 }, { mt: '0', data: resp0 }]) {
+    const list = entry.data?.RtData?.QuoteList;
+    if (!Array.isArray(list)) continue;
+    const item = list.find(q => /^TXF/.test(q.SymbolID) && !/-S$/.test(q.SymbolID) && q.CLastPrice);
+    if (!item) continue;
+    const stamp = `${item.CDate}${item.CTime}`;
+    if (entry.mt === '1' && item.CTotalVolume === '0' && best) continue;
+    if (!best || stamp > bestStamp) {
+      best = { item, mt: entry.mt };
+      bestStamp = stamp;
+    }
+  }
+  if (!best) return { ok: false, error: '無法取得台指期資料' };
+  const q = best.item;
+  const price = Number(q.CLastPrice);
+  const ref = q.CRefPrice ? Number(q.CRefPrice) : price;
+  const diff = q.CDiff != null && q.CDiff !== '' ? Number(q.CDiff) : price - ref;
+  const pct = q.CDiffRate != null && q.CDiffRate !== '' ? Number(q.CDiffRate) : (ref !== 0 ? (diff / ref) * 100 : 0);
+  const high = q.CHighPrice ? Number(q.CHighPrice) : price;
+  const low = q.CLowPrice ? Number(q.CLowPrice) : price;
+  const t = q.CTime && q.CTime.length >= 6 ? `${q.CTime.slice(0, 2)}:${q.CTime.slice(2, 4)}:${q.CTime.slice(4, 6)}` : '';
+  let d = '';
+  if (q.CDate && q.CDate.length === 8) {
+    const dt = new Date(Date.UTC(+q.CDate.slice(0, 4), +q.CDate.slice(4, 6) - 1, +q.CDate.slice(6, 8)));
+    if (best.mt === '1' && q.CTime && q.CTime < '060000') dt.setUTCDate(dt.getUTCDate() + 1);
+    d = dt.toISOString().slice(0, 10);
+  }
+  const tw = getTwDateParts();
+  const sessionLabel = best.mt === '1'
+    ? (tw.twNow >= 1500 || tw.twNow <= 500 ? '夜盤' : '夜盤收')
+    : (tw.twNow >= 845 && tw.twNow <= 1345 ? '日盤' : '已收盤');
+  return {
+    ok: true,
+    symbol: q.DispEName,
+    session: sessionLabel,
+    state: sessionLabel,
+    price: Number(price.toFixed(2)),
+    prevClose: Number(ref.toFixed(2)),
+    change: Number(diff.toFixed(2)),
+    changePct: Number(pct.toFixed(2)),
+    dayHigh: Number(high.toFixed(2)),
+    dayLow: Number(low.toFixed(2)),
+    marketTime: `${d} ${t}`.trim(),
+  };
+}
+
+async function fetchTaifexPost(mt) {
+  const res = await fetchWithTimeout('https://mis.taifex.com.tw/futures/api/getQuoteList', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json;charset=UTF-8',
+      Referer: 'https://mis.taifex.com.tw/futures/',
+    },
+    body: JSON.stringify({ MarketType: mt, SymbolType: 'F', KindID: '1', CID: 'TXF', ExpireMonth: '', RowSize: '全部', PageNo: '', SortColumn: '', AscDesc: 'A' }),
+  }, 4000);
+  if (!res.ok) return null;
+  return await res.json();
+}
+
+async function fetchTaifexVix() {
+  for (let offset = 0; offset <= 7; offset++) {
+    const dt = new Date(Date.now() - offset * 86400000);
+    const tw = getTwDateParts(dt);
+    try {
+      const txt = await fetchText(`https://www.taifex.com.tw/cht/7/getVixData?filesname=${tw.yyyymmdd}`, {}, 4000);
+      const lines = txt.split(/\r?\n/).filter(l => /^\d{8}\s+\d+\s+[\d.]+/.test(l));
+      if (lines.length === 0) continue;
+      const points = [];
+      for (const l of lines) {
+        const parts = l.trim().split(/\s+/);
+        if (parts.length >= 3) {
+          const tRaw = parts[1].padStart(8, '0');
+          points.push({ time: `${tRaw.slice(0, 2)}:${tRaw.slice(2, 4)}:${tRaw.slice(4, 6)}`, value: Number(parts[2]) });
+        }
+      }
+      if (points.length > 0) {
+        const first = points[0];
+        const last = points[points.length - 1];
+        const vals = points.map(p => p.value);
+        const high = Math.max(...vals);
+        const low = Math.min(...vals);
+        const change = last.value - first.value;
+        const changePct = first.value !== 0 ? (change / first.value) * 100 : 0;
+        const step = Math.max(1, Math.floor(points.length / 60));
+        const sampled = [];
+        for (let i = 0; i < points.length; i += step) sampled.push(points[i]);
+        if (sampled[sampled.length - 1].time !== last.time) sampled.push(last);
+        const nowTw = getTwDateParts();
+        const vixState = offset === 0 && nowTw.twNow >= 845 && nowTw.twNow <= 1345 ? '盤中' : '已收盤';
+        const vixObj = {
+          ok: true,
+          date: tw.dateStr,
+          time: last.time,
+          value: Number(last.value.toFixed(2)),
+          open: Number(first.value.toFixed(2)),
+          high: Number(high.toFixed(2)),
+          low: Number(low.toFixed(2)),
+          change: Number(change.toFixed(2)),
+          changePct: Number(changePct.toFixed(2)),
+          isToday: offset === 0,
+          state: vixState,
+          series: sampled,
+        };
+        vixCache = vixObj;
+        vixCacheTime = Date.now();
+        saveJsonSafe(VIX_CACHE_FILE, vixObj);
+        return vixObj;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+const SECTOR_LIST = [
+  { wg: 'IX0028', code: 'T24', name: '半導體' }, { wg: 'IX0027', code: 'T13', name: '電子工業' },
+  { wg: 'IX0029', code: 'T25', name: '電腦週邊' }, { wg: 'IX0032', code: 'T28', name: '電子零組件' },
+  { wg: 'IX0030', code: 'T26', name: '光電' }, { wg: 'IX0031', code: 'T27', name: '通信網路' },
+  { wg: 'IX0033', code: 'T29', name: '電子通路' }, { wg: 'IX0034', code: 'T30', name: '資訊服務' },
+  { wg: 'IX0035', code: 'T31', name: '其他電子' }, { wg: 'IX0039', code: 'T17', name: '金融保險' },
+  { wg: 'IX0037', code: 'T15', name: '航運' }, { wg: 'IX0017', code: 'T05', name: '電機機械' },
+  { wg: 'IX0018', code: 'T06', name: '電器電纜' }, { wg: 'IX0022', code: 'T08', name: '玻璃陶瓷' },
+  { wg: 'IX0012', code: 'T03', name: '塑膠' }, { wg: 'IX0024', code: 'T10', name: '鋼鐵' },
+  { wg: 'IX0036', code: 'T14', name: '建材營造' }, { wg: 'IX0021', code: 'T22', name: '生技醫療' },
+  { wg: 'IX0010', code: 'T01', name: '水泥' }, { wg: 'IX0011', code: 'T02', name: '食品' },
+  { wg: 'IX0016', code: 'T04', name: '紡織纖維' }, { wg: 'IX0026', code: 'T12', name: '汽車' },
+  { wg: 'IX0038', code: 'T16', name: '觀光餐旅' }, { wg: 'IX0020', code: 'T21', name: '化學' },
+];
+
+async function getMarketParallel(stockSymbols) {
+  const macroSpecs = {
+    usdtwd: 'TWD=X', nikkei: '^N225', kospi: '^KS11', nq: 'NQ=F',
+    sox: '^SOX', brent: 'BZ=F', btc: 'BTC-USD', tnx: '^TNX', dxy: 'DX-Y.NYB', usvix: '^VIX',
+  };
+
+  const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
+
+  const yahooMacroEntries = await Promise.all(
+    Object.entries(macroSpecs).map(async ([k, sym]) => {
+      try {
+        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d`, {}, 4000);
+        return [k, parseYahooJson(j, sym, sym, 40) || { ok: false }];
+      } catch {
+        return [k, { ok: false }];
+      }
+    })
+  );
+  const macroResults = Object.fromEntries(yahooMacroEntries);
+
+  const usStockEntries = await Promise.all(
+    usStocks.map(async sym => {
+      try {
+        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d&includePrePost=true`, {}, 4000);
+        return [sym, parseYahooJson(j, sym, sym, 0) || { ok: false, symbol: sym, input: sym }];
+      } catch {
+        return [sym, { ok: false, symbol: sym, input: sym }];
+      }
+    })
+  );
+  const usMap = Object.fromEntries(usStockEntries);
+
+  const tsNonce = Date.now();
+  const [cnyesRes, txf1, txf0] = await Promise.all([
+    fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:TSE01:INDEX,TWS:OTC01:INDEX,TWF:TXF:FUTURES?_=${tsNonce}`, {}, 4000).catch(() => null),
+    fetchTaifexPost('1').catch(() => null),
+    fetchTaifexPost('0').catch(() => null),
+  ]);
+
+  const cnyesMap = {};
+  if (cnyesRes?.data) {
+    for (const item of cnyesRes.data) if (item['0']) cnyesMap[item['0']] = item;
+  }
+
+  let taiex = wgMap ? parseWantGooItem(wgMap.get('0000'), 'TAIEX', 'TAIEX', '集中市場加權指數', true) : null;
+  if (!taiex) taiex = parseCnyesItem(cnyesMap['TWS:TSE01:INDEX'], 'TAIEX', 'TAIEX', true);
+  taiex = resolveFreshQuote('TAIEX', taiex, true, true) || { ok: false };
+  if (taiex.ok) taiex.estVolume = calcTwEstVolume(taiex.volume);
+
+  let otc = wgMap ? parseWantGooItem(wgMap.get('TWO'), 'OTC', 'OTC', '櫃買市場加權指數', true) : null;
+  if (!otc) otc = parseCnyesItem(cnyesMap['TWS:OTC01:INDEX'], 'OTC', 'OTC', true);
+  otc = resolveFreshQuote('OTC', otc, true, true) || { ok: false };
+  if (otc.ok) otc.estVolume = calcTwEstVolume(otc.volume);
+
+  const heatmap = [];
+  for (const sec of SECTOR_LIST) {
+    let parsed = wgMap ? parseWantGooItem(wgMap.get(sec.wg), sec.code, sec.code, sec.name, true) : null;
+    parsed = resolveFreshQuote(`SEC:${sec.code}`, parsed, true, true);
+    if (parsed && parsed.ok) {
+      heatmap.push({ code: sec.code, name: sec.name, price: parsed.price, changePct: parsed.changePct });
+    }
+  }
+
+  let txf = parseTaifexTxf(txf1, txf0);
+  if (cnyesMap['TWF:TXF:FUTURES']) {
+    const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
+    if (cTxf && cTxf.ok) {
+      const tw = getTwDateParts();
+      const sess = tw.twNow >= 845 && tw.twNow <= 1345 ? '日盤' : (tw.twNow >= 1500 || tw.twNow <= 500 ? '夜盤' : '夜盤收');
+      cTxf.session = sess;
+      cTxf.state = sess;
+      if (!txf.ok || cTxf.marketTime > txf.marketTime) txf = cTxf;
+    }
+  }
+  txf = resolveFreshQuote('TXF', txf) || { ok: false, error: '無法取得台指期資料' };
+
+  const tw = getTwDateParts();
+  const isVixLive = tw.isWeekday && tw.twNow >= 845 && tw.twNow <= 1345;
+  const vixTtl = isVixLive ? 60000 : 900000;
+  let vix = vixCache;
+  if (!vixCache || Date.now() - vixCacheTime >= vixTtl) {
+    const freshVix = await fetchTaifexVix();
+    if (freshVix) vix = freshVix;
+    else if (vixCache) vixCacheTime = Date.now();
+  }
+  if (vix && vix.ok) vix.state = isVixLive ? '盤中' : '已收盤';
+
+  const stocks = stockSymbols.map(sym => {
+    const m = sym.match(/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/);
+    if (m) {
+      const code = m[1];
+      const sfx = m[3] || 'TW';
+      const nm = twNames.get(code) || code;
+      const parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      return resolveFreshQuote(`STK:${sym}`, parsed, true, false) || { ok: false, symbol: sym, input: sym };
+    }
+    return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
+  });
+
+  return {
+    updatedAt: getTwDateParts().fullStr,
+    taiex, otc, txf,
+    vix: vix || { ok: false, error: '無法取得 TAIFEX 波動率指數資料' },
+    ...macroResults,
+    heatmap,
+    stocks,
+  };
+}
+
+async function getWatchlistOnly(stockSymbols) {
+  if (!stockSymbols.length) return [];
+  const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
+  const usEntries = await Promise.all(
+    usStocks.map(async sym => {
+      try {
+        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d&includePrePost=true`, {}, 4000);
+        return [sym, parseYahooJson(j, sym, sym, 0) || { ok: false, symbol: sym, input: sym }];
+      } catch {
+        return [sym, { ok: false, symbol: sym, input: sym }];
+      }
+    })
+  );
+  const usMap = Object.fromEntries(usEntries);
+
+  return stockSymbols.map(sym => {
+    const m = sym.match(/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/);
+    if (m) {
+      const code = m[1];
+      const sfx = m[3] || 'TW';
+      const nm = twNames.get(code) || code;
+      const parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      return resolveFreshQuote(`STK:${sym}`, parsed, true, false) || { ok: false, symbol: sym, input: sym };
+    }
+    return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
+  });
+}
+
+async function fetchSingleQuote(symbol) {
+  const m = symbol.match(/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/);
+  if (m) {
+    const code = m[1];
+    const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+    let sfx = m[3];
+    if (!sfx) {
+      try {
+        const otcList = await fetchJson('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O', {}, 4000);
+        sfx = otcList.some(r => r.SecuritiesCompanyCode === code) ? 'TWO' : 'TW';
+      } catch { sfx = 'TW'; }
+    }
+    const nm = twNames.get(code) || code;
+    const parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, symbol, nm) : null;
+    if (parsed) return parsed;
+  }
+  const candidates = /^\d{4,6}[A-Za-z]?$/.test(symbol) ? [`${symbol}.TW`, `${symbol}.TWO`] : [symbol];
+  for (const sym of candidates) {
+    try {
+      const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1m&range=1d&includePrePost=true`, {}, 4000);
+      const res = parseYahooJson(j, sym, symbol, 0);
+      if (res) return res;
+    } catch {}
+  }
+  return { ok: false, symbol, input: symbol, error: `無法取得 ${symbol} 報價` };
+}
+
+async function fetchChartHistory(symbol, range = '1d') {
+  if (symbol === 'VIX') {
+    const v = vixCache || await fetchTaifexVix();
+    if (v && v.ok) return { ok: true, symbol: 'TAIWAN VIX', range: '1d', series: v.series };
+    return { ok: false, error: '無法取得 VIX 走勢' };
+  }
+  const yahooSym = symbol === 'TAIEX' || symbol === 'TXF' ? '^TWII' : (symbol === 'OTC' ? '^TWOII' : symbol);
+  const interval = range === '1d' ? '2m' : (range === '5d' ? '15m' : (range === '1mo' ? '1h' : '1d'));
+  try {
+    const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=${interval}&range=${range}`, {}, 5000);
+    const result = j.chart.result[0];
+    const series = extractYahooSeries(result, 120, true);
+    return { ok: series.length > 0, symbol, range, series };
+  } catch {
+    return { ok: false, error: `無法取得 ${symbol} 圖表資料` };
+  }
+}
+
+async function getMarketBriefing() {
+  if (briefingCache && Date.now() - briefingCacheTime < 120000) return briefingCache;
+  const usSpecs = { dji: '^DJI', gspc: '^GSPC', ixic: '^IXIC', sox: '^SOX', tsm: 'TSM', vix: '^VIX', tnx: '^TNX' };
+  const cats = ['us_stock', 'wd_macro', 'tw_stock'];
+
+  const [usEntries, newsEntries] = await Promise.all([
+    Promise.all(Object.entries(usSpecs).map(async ([k, sym]) => {
+      try {
+        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d&includePrePost=true`, {}, 4500);
+        return [k, parseYahooJson(j, sym, sym, 0) || { ok: false }];
+      } catch { return [k, { ok: false }]; }
+    })),
+    Promise.all(cats.map(async cat => {
+      try {
+        const j = await fetchJson(`https://api.cnyes.com/media/api/v1/newslist/category/${cat}?limit=8`, {}, 4500);
+        const items = (j.items?.data || []).map(n => ({
+          id: n.newsId,
+          title: n.title,
+          time: n.publishAt ? formatUnixToTw(n.publishAt).slice(5, 16) : '',
+          category: cat,
+          url: `https://news.cnyes.com/news/id/${n.newsId}`,
+        }));
+        return [cat, items];
+      } catch { return [cat, []]; }
+    })),
+  ]);
+
+  const us = Object.fromEntries(usEntries);
+  const news = Object.fromEntries(newsEntries);
+
+  let score = 0;
+  const reasons = [];
+  const txf = quoteCache.get('TXF');
+  if (txf && txf.ok) {
+    if (txf.changePct >= 0.4) { score += 2; reasons.push(`台指期 (${txf.session}) 上漲 ${txf.changePct}%，具開高支撐`); }
+    else if (txf.changePct <= -0.4) { score -= 2; reasons.push(`台指期 (${txf.session}) 下跌 ${txf.changePct}%，開盤恐承壓`); }
+    else reasons.push(`台指期 (${txf.session}) 變動 ${txf.changePct}%，波動溫和`);
+  }
+  if (us.sox.ok) {
+    const p = us.sox.changePct;
+    if (p >= 0.8) { score += 2; reasons.push(`費半指數走強 (+${p}%)，有利電子與半導體權值股`); }
+    else if (p <= -0.8) { score -= 2; reasons.push(`費半指數走弱 (${p}%)，留意半導體族群拉回壓力`); }
+    else reasons.push(`費半指數小幅波動 (${p}%)`);
+  }
+  if (us.tsm.ok) {
+    const p = us.tsm.changePct;
+    if (p >= 0.8) { score += 2; reasons.push(`台積電 ADR 上漲 (+${p}%)，助益台股權值表現`); }
+    else if (p <= -0.8) { score -= 2; reasons.push(`台積電 ADR 下跌 (${p}%)，壓抑大盤指數空間`); }
+    else reasons.push(`台積電 ADR 變動 (${p}%)`);
+  }
+  if (us.ixic.ok) {
+    if (us.ixic.changePct >= 0.5) score += 1;
+    else if (us.ixic.changePct <= -0.5) score -= 1;
+  }
+  if (us.vix.ok && us.vix.price >= 25) {
+    score -= 1;
+    reasons.push(`CBOE VIX 處於 ${us.vix.price} 偏高水位，市場避險情緒較濃`);
+  }
+  if (us.tnx.ok && us.tnx.changePct >= 1.5) {
+    score -= 1;
+    reasons.push(`美債 10 年期殖利率攀升至 ${us.tnx.price}%，留意科技股估值壓力`);
+  }
+
+  const stance = score >= 2 ? '偏多看待' : (score <= -2 ? '偏空承壓' : '區間震盪');
+  const tone = score >= 2 ? 'up' : (score <= -2 ? 'down' : 'flat');
+  briefingCache = { updatedAt: getTwDateParts().fullStr, us, news, outlook: { stance, tone, score, reasons } };
+  briefingCacheTime = Date.now();
+  return briefingCache;
+}
+
+async function getDailyConstituents() {
+  const todayStr = getTwDateParts().dateStr;
+  const cached = loadJsonSafe(CONS_CACHE_FILE);
+  if (cached && cached.ok && cached.date === todayStr && cached.etf00406a?.length > 0 && cached.nav) {
+    return cached;
+  }
+  try {
+    const [hJson, otcList] = await Promise.all([
+      fetchJson('https://www.wantgoo.com/stock/etf/00406A/all-constituent-combine-data', { Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent' }, 6000),
+      fetchJson('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O', {}, 6000).catch(() => []),
+    ]);
+    const otcSet = new Set(otcList.map(r => String(r.SecuritiesCompanyCode || '')));
+    const items = (hJson.stockHoldings || [])
+      .slice()
+      .sort((a, b) => Number(b.weight) - Number(a.weight))
+      .map(s => {
+        const code = String(s.stockCode || '');
+        return {
+          symbol: `${code}${otcSet.has(code) ? '.TWO' : '.TW'}`,
+          name: String(s.stockName || ''),
+          shares: Number(s.shares || 0),
+          weight: Number(Number(s.weight).toFixed(2)),
+        };
+      });
+    const out = {
+      ok: true,
+      date: todayStr,
+      nav: hJson.nav,
+      futures: (hJson.futuresPositions || []).map(f => ({
+        code: String(f.contractCode), name: String(f.targetName), contracts: Number(f.contracts), weight: Number(Number(f.weight).toFixed(2)),
+      })),
+      options: (hJson.optionsPositions || []).map(o => ({
+        code: String(o.contractCode), name: String(o.contractName), month: String(o.contractMonth),
+        contracts: Number(o.contracts), type: String(o.optionType), weight: Number(Number(o.weight).toFixed(2)),
+      })),
+      etf00406a: items,
+    };
+    saveJsonSafe(CONS_CACHE_FILE, out);
+    return out;
+  } catch {
+    if (cached && cached.ok) return cached;
+    return { ok: false, error: '無法更新每日成分股資料' };
+  }
+}
+
+async function getEtf00406aNav() {
+  if (etf00406aCache && Date.now() - etf00406aCacheTime < 10000) return etf00406aCache;
+  const cons = await getDailyConstituents();
+  if (!cons.ok) return { ok: false, error: '無法取得 00406A 持股資料' };
+
+  const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const tsNonce = Date.now();
+  const needCtbc = !ctbcCache || Date.now() - ctbcCacheTime >= 45000;
+
+  const [cnyesRes, txf1, txf0, ctbcRes] = await Promise.all([
+    fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWF:TXF:FUTURES,TWS:00406A:STOCK?_=${tsNonce}`, {}, 4000).catch(() => null),
+    fetchTaifexPost('1').catch(() => null),
+    fetchTaifexPost('0').catch(() => null),
+    needCtbc
+      ? fetchJson(`https://mis.twse.com.tw/stock/data/all_etf.txt?_=${tsNonce}`, { Referer: 'https://mis.twse.com.tw/stock/etf_nav.jsp?ex=tse' }, 4000).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const cnyesMap = {};
+  if (cnyesRes?.data) for (const item of cnyesRes.data) if (item['0']) cnyesMap[item['0']] = item;
+
+  const units = Number(cons.nav?.outstandingUnits || 1);
+  const baseNav = Number(cons.nav?.navPerUnit || 0);
+  const totalAum = Number(cons.nav?.totalNetAssets || units * baseNav);
+
+  let totalStockPnl = 0;
+  let totalStockCurVal = 0;
+  let totalStockPrevVal = 0;
+  const stockRows = cons.etf00406a.map(entry => {
+    const code = entry.symbol.split('.')[0];
+    const nm = twNames.get(code) || entry.name;
+    let q = wgMap ? parseWantGooItem(wgMap.get(code), entry.symbol, entry.symbol, nm) : null;
+    q = resolveFreshQuote(`STK:${entry.symbol}`, q, true, false);
+    const shares = Number(entry.shares || 0);
+    const chg = q?.ok ? Number(q.change) : 0;
+    const curP = q?.ok ? Number(q.price) : 0;
+    const prvP = q?.ok && q.prevClose ? Number(q.prevClose) : curP;
+    const pnl = shares * chg;
+    totalStockPnl += pnl;
+    totalStockCurVal += shares * curP;
+    totalStockPrevVal += shares * prvP;
+    return {
+      symbol: entry.symbol,
+      name: q?.name || nm,
+      weight: entry.weight,
+      shares,
+      price: q?.ok ? q.price : null,
+      change: chg,
+      changePct: q?.ok ? q.changePct : 0,
+      pnl: Math.round(pnl),
+      navImpact: Number((pnl / units).toFixed(5)),
+    };
+  });
+
+  let txf = parseTaifexTxf(txf1, txf0);
+  if (cnyesMap['TWF:TXF:FUTURES']) {
+    const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
+    if (cTxf?.ok && (!txf.ok || cTxf.marketTime > txf.marketTime)) txf = cTxf;
+  }
+  txf = resolveFreshQuote('TXF', txf);
+
+  const futContracts = cons.futures?.[0]?.contracts || 0;
+  const futWeight = cons.futures?.[0]?.weight || 0;
+  const txfChg = txf?.ok ? Number(txf.change) : 0;
+  const futPnl = futContracts * 200 * txfChg;
+  const futNavImpact = futPnl / units;
+  const stockNavImpact = totalStockPnl / units;
+
+  const txfRefPrice = txf?.ok && txf.prevClose > 0 ? Number(txf.prevClose) : 37000;
+  const txfPctMove = txf?.ok && txf.changePct ? Number(txf.changePct) : 0;
+  let optEstPnl = 0;
+  let optWeightedDeltaSum = 0;
+  let optAbsContracts = 0;
+
+  for (const o of cons.options || []) {
+    const cNum = Number(o.contracts);
+    const absC = Math.abs(cNum);
+    const notional = cNum * 50 * txfRefPrice;
+    const baseDelta = notional !== 0 && totalAum > 0
+      ? Math.min(0.95, Math.max(0.1, Math.abs(((Number(o.weight) / 100) * totalAum) / notional)))
+      : 0.55;
+    const effDelta = /賣權|Put/.test(o.type)
+      ? -1 * Math.min(0.95, Math.max(0.1, baseDelta - txfPctMove * 0.045))
+      : Math.min(0.95, Math.max(0.1, baseDelta + txfPctMove * 0.045));
+    optEstPnl += cNum * 50 * effDelta * txfChg;
+    optWeightedDeltaSum += absC * Math.abs(effDelta);
+    optAbsContracts += absC;
+  }
+  const callEffDelta = optAbsContracts > 0 ? optWeightedDeltaSum / optAbsContracts : 0.55;
+  const optEstNavImpact = optEstPnl / units;
+  const estNav = baseNav + stockNavImpact + futNavImpact + optEstNavImpact;
+
+  let ctbc = { ok: false };
+  if (ctbcRes?.a1) {
+    const found = ctbcRes.a1.flatMap(g => g.msgArray || []).find(m => m.a === '00406A');
+    if (found) {
+      ctbc = {
+        ok: true,
+        marketPrice: Number(found.e),
+        officialNav: Number(found.f),
+        premDiscPct: Number(found.g),
+        prevNav: Number(found.h),
+        date: found.i,
+        time: found.j,
+      };
+      ctbcCache = ctbc;
+      ctbcCacheTime = Date.now();
+    }
+  }
+  if (!ctbc.ok && ctbcCache) ctbc = ctbcCache;
+  else if (!ctbc.ok && cnyesMap['TWS:00406A:STOCK']) {
+    const c00406 = parseCnyesItem(cnyesMap['TWS:00406A:STOCK'], '00406A.TW', '00406A.TW');
+    if (c00406?.ok) ctbc.marketPrice = c00406.price;
+  }
+
+  const resObj = {
+    ok: true,
+    updatedAt: getTwDateParts().fullStr,
+    holdingsDate: cons.date,
+    baseNav: Number(baseNav.toFixed(4)),
+    units,
+    stockTotalValue: Math.round(totalStockCurVal),
+    stockTotalPct: totalStockPrevVal > 0 ? Number(((totalStockPnl / totalStockPrevVal) * 100).toFixed(2)) : 0,
+    stockPnl: Math.round(totalStockPnl),
+    stockNavImpact: Number(stockNavImpact.toFixed(4)),
+    futContracts,
+    futWeight,
+    txfPrice: txf?.ok ? txf.price : null,
+    txfChange: txfChg,
+    futPnl: Math.round(futPnl),
+    futNavImpact: Number(futNavImpact.toFixed(4)),
+    optEstPnl: Math.round(optEstPnl),
+    optEstNavImpact: Number(optEstNavImpact.toFixed(4)),
+    optEffDelta: Number(callEffDelta.toFixed(2)),
+    optImpliedByCtbc: ctbc.ok ? Number((ctbc.officialNav - (baseNav + stockNavImpact + futNavImpact)).toFixed(4)) : null,
+    estNav: Number(estNav.toFixed(4)),
+    options: cons.options,
+    ctbc,
+    diffVsCtbc: ctbc.ok ? Number((ctbc.officialNav - estNav).toFixed(4)) : null,
+    stocks: stockRows,
+  };
+  etf00406aCache = resObj;
+  etf00406aCacheTime = Date.now();
+  return resObj;
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+const server = http.createServer(async (req, res) => {
+  const urlObj = new URL(req.url, `http://localhost:${PORT}`);
+  const pathname = urlObj.pathname;
+
+  try {
+    if (pathname === '/' || pathname === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(fs.readFileSync(path.join(DIR, 'index.html')));
+    } else if (pathname === '/manifest.json') {
+      res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8' });
+      res.end(fs.readFileSync(path.join(DIR, 'manifest.json')));
+    } else if (pathname === '/icon.svg') {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+      res.end(fs.readFileSync(path.join(DIR, 'icon.svg')));
+    } else if (pathname === '/api/market') {
+      const syms = [...new Set((urlObj.searchParams.get('symbols') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean))];
+      sendJson(res, 200, await getMarketParallel(syms));
+    } else if (pathname === '/api/quotes') {
+      const syms = [...new Set((urlObj.searchParams.get('symbols') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean))];
+      sendJson(res, 200, { updatedAt: getTwDateParts().fullStr, stocks: await getWatchlistOnly(syms) });
+    } else if (pathname === '/api/quote') {
+      const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
+      if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
+      sendJson(res, 200, await fetchSingleQuote(sym));
+    } else if (pathname === '/api/chart') {
+      const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
+      const range = urlObj.searchParams.get('range') || '1d';
+      if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
+      sendJson(res, 200, await fetchChartHistory(sym, range));
+    } else if (pathname === '/api/briefing') {
+      sendJson(res, 200, await getMarketBriefing());
+    } else if (pathname === '/api/constituents') {
+      sendJson(res, 200, await getDailyConstituents());
+    } else if (pathname === '/api/etf00406a') {
+      sendJson(res, 200, await getEtf00406aNav());
+    } else {
+      res.writeHead(404);
+      res.end('Not Found');
+    }
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err.message });
+  }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`PRO MARKET TERMINAL Cloud Server running on port ${PORT}`);
+});

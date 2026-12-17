@@ -1,0 +1,2504 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c1017" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="市場監控" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>PRO MARKET TERMINAL — 即時金融市場監控終端</title>
+  <style>
+    :root {
+      --bg-glow: radial-gradient(circle at 18% 0%, #1c2432 0%, #0c1017 48%, #07090d 100%);
+      --metal-surface: linear-gradient(145deg, #232a36 0%, #141922 48%, #1d2430 100%);
+      --metal-hero: linear-gradient(145deg, #293242 0%, #161c27 46%, #212937 100%);
+      --metal-panel: linear-gradient(160deg, #1b212b 0%, #10141c 60%, #171d26 100%);
+      --metal-btn: linear-gradient(180deg, #323b4a 0%, #1d232d 100%);
+      --metal-btn-primary: linear-gradient(180deg, #4b6584 0%, #273c55 52%, #1d2e44 100%);
+      --rim-light: rgba(255, 255, 255, 0.22);
+      --rim-soft: rgba(255, 255, 255, 0.08);
+      --rim-dark: rgba(0, 0, 0, 0.65);
+      --text: #eef2f7;
+      --silver: #cbd5e1;
+      --muted: #8a97aa;
+      --accent: #7dd3fc;
+      --gold: #e2c275;
+      --up: #f43f5e;
+      --up-bg: linear-gradient(180deg, rgba(244, 63, 94, 0.22), rgba(244, 63, 94, 0.08));
+      --down: #10b981;
+      --down-bg: linear-gradient(180deg, rgba(16, 185, 129, 0.22), rgba(16, 185, 129, 0.08));
+      --flat: #94a3b8;
+      --warn: #f59e0b;
+      --mono: "Cascadia Mono", "JetBrains Mono", "Consolas", "SFMono-Regular", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", Roboto, sans-serif;
+      background: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.008) 0px,
+        rgba(255, 255, 255, 0.008) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 48px;
+    }
+
+    /* Header */
+    header {
+      background: var(--metal-panel);
+      border: 1px solid var(--rim-soft);
+      border-top-color: var(--rim-light);
+      border-left-color: rgba(255,255,255,0.12);
+      border-radius: 14px;
+      padding: 14px 20px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .brand-title {
+      font-size: 1.28rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(180deg, #ffffff 0%, #b8c4d4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-badge {
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #3b4658, #202733);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: var(--gold);
+      -webkit-text-fill-color: var(--gold);
+    }
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--down);
+      box-shadow: 0 0 10px var(--down);
+      animation: pulse 2s infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.9); }
+    }
+    .subtitle { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    select, input {
+      font-family: inherit;
+      font-size: 0.86rem;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-top-color: rgba(255,255,255,0.2);
+      background: linear-gradient(180deg, #10141c, #161c26);
+      color: var(--text);
+      padding: 7px 11px;
+      outline: none;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.45);
+    }
+    select:focus, input:focus { border-color: var(--accent); }
+
+    button {
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-top-color: rgba(255,255,255,0.26);
+      background: var(--metal-btn);
+      color: var(--text);
+      padding: 7px 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.16);
+      transition: filter 0.15s, transform 0.1s;
+    }
+    button:hover { filter: brightness(1.15); }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: var(--metal-btn-primary);
+      border-color: rgba(125, 211, 252, 0.35);
+      border-top-color: rgba(186, 230, 253, 0.45);
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Global Market Clock Bar */
+    .clock-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(180deg, #151a23, #0f131a);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-top-color: rgba(255,255,255,0.15);
+      border-radius: 10px;
+      padding: 8px 16px;
+      margin-bottom: 20px;
+      font-size: 0.78rem;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+    .clock-list { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+    .clock-item { display: flex; align-items: center; gap: 6px; color: var(--silver); }
+    .clock-time { font-family: var(--mono); font-weight: 700; color: #fff; }
+    .clock-status {
+      font-size: 0.66rem;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+    .us-countdown {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--gold);
+      background: rgba(226, 194, 117, 0.1);
+      border: 1px solid rgba(226, 194, 117, 0.28);
+      padding: 2px 10px;
+      border-radius: 6px;
+    }
+
+    .section-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 11px;
+      padding: 0 2px;
+    }
+    .section-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--silver);
+      letter-spacing: 0.08em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-title::before {
+      content: "";
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, var(--gold), #8a6d3b);
+    }
+    .drag-hint { font-size: 0.74rem; color: var(--muted); }
+
+    /* Metallic Cards Grid + Hero Cards */
+    .macro-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
+      gap: 16px;
+      margin-bottom: 26px;
+    }
+
+    .card {
+      position: relative;
+      overflow: hidden;
+      background: var(--metal-surface);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid var(--rim-light);
+      border-left: 1px solid rgba(255, 255, 255, 0.13);
+      border-bottom: 1px solid var(--rim-dark);
+      border-radius: 13px;
+      padding: 15px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+
+    .card.card-hero {
+      grid-column: span 2;
+      background: var(--metal-hero);
+      border-top-color: rgba(226, 194, 117, 0.42);
+    }
+    @media (max-width: 640px) {
+      .card.card-hero { grid-column: span 1; }
+    }
+
+    /* Animated Specular Metallic Sweep */
+    .card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -130%;
+      width: 70%;
+      height: 100%;
+      background: linear-gradient(
+        105deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.10) 48%,
+        rgba(255, 255, 255, 0.02) 60%,
+        transparent 100%
+      );
+      transform: skewX(-18deg);
+      pointer-events: none;
+      transition: left 0.55s ease;
+    }
+    .card:hover::after { left: 155%; }
+    .card:hover {
+      transform: translateY(-2px);
+      border-top-color: rgba(255, 255, 255, 0.36);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+    .card.dragging { opacity: 0.45; cursor: grabbing; transform: scale(0.98); }
+    .card.drag-over { border: 1px dashed var(--gold); box-shadow: 0 0 16px rgba(226, 194, 117, 0.28); }
+
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; position: relative; z-index: 1; }
+    .card-label { font-size: 0.9rem; font-weight: 700; color: var(--text); }
+    .card-sub { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+    .card-right-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    .card-code {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--silver);
+      background: linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04));
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 1px 7px;
+      border-radius: 5px;
+    }
+    .state-pill { font-size: 0.64rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; letter-spacing: 0.04em; }
+    .state-live { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .state-pre { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.38); }
+    .state-night { background: rgba(125, 211, 252, 0.15); color: #7dd3fc; border: 1px solid rgba(125, 211, 252, 0.35); }
+    .state-closed { background: rgba(148, 163, 184, 0.12); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.22); }
+    .state-24h { background: rgba(226, 194, 117, 0.14); color: var(--gold); border: 1px solid rgba(226, 194, 117, 0.32); }
+
+    .card-value-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; position: relative; z-index: 1; }
+    .card-price {
+      font-family: var(--mono);
+      font-size: 1.46rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+      padding: 1px 2px;
+      border-radius: 5px;
+    }
+    .card-hero .card-price { font-size: 1.88rem; }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .is-up { color: var(--up); }
+    .badge.is-up { background: var(--up-bg); border-color: rgba(244, 63, 94, 0.28); }
+    .is-down { color: var(--down); }
+    .badge.is-down { background: var(--down-bg); border-color: rgba(16, 185, 129, 0.28); }
+    .is-flat { color: var(--flat); }
+    .badge.limit-up {
+      background: linear-gradient(180deg, #f43f5e 0%, #be123c 100%);
+      color: #ffffff;
+      border-color: #fda4af;
+      box-shadow: 0 0 14px rgba(244, 63, 94, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+    .badge.limit-down {
+      background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+      color: #ffffff;
+      border-color: #6ee7b7;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    /* Tick Flash Animations */
+    @keyframes flashUp {
+      0% { background: rgba(244, 63, 94, 0.38); box-shadow: 0 0 12px rgba(244, 63, 94, 0.4); }
+      100% { background: transparent; box-shadow: none; }
+    }
+    @keyframes flashDown {
+      0% { background: rgba(16, 185, 129, 0.38); box-shadow: 0 0 12px rgba(16, 185, 129, 0.4); }
+      100% { background: transparent; box-shadow: none; }
+    }
+    .flash-up { animation: flashUp 0.75s ease-out; }
+    .flash-down { animation: flashDown 0.75s ease-out; }
+
+    .basis-row {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255,255,255,0.07);
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+    }
+
+    .sparkline { width: 100%; height: 32px; display: block; }
+    .card-hero .sparkline { height: 44px; }
+
+    .card-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      color: var(--muted);
+      border-top: 1px solid rgba(255,255,255,0.07);
+      padding-top: 6px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Heatmap */
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
+      gap: 10px;
+      margin-bottom: 26px;
+    }
+    .heat-tile {
+      border-radius: 10px;
+      padding: 12px 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-top-color: rgba(255,255,255,0.28);
+      box-shadow: 0 6px 14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.18);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: transform 0.14s, filter 0.14s;
+    }
+    .heat-tile:hover { transform: translateY(-2px); filter: brightness(1.12); }
+    .heat-name { font-size: 0.84rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .heat-code { font-family: var(--mono); font-size: 0.68rem; color: rgba(255,255,255,0.72); }
+    .heat-pct { font-family: var(--mono); font-size: 0.96rem; font-weight: 800; color: #fff; margin-top: 2px; }
+    .heat-price { font-family: var(--mono); font-size: 0.72rem; color: rgba(255,255,255,0.85); }
+
+    /* Watchlist Panel & Tabs */
+    .watchlist-panel {
+      background: var(--metal-panel);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-top-color: var(--rim-light);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.14);
+    }
+
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .tabs-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tab-btn {
+      padding: 6px 13px;
+      font-size: 0.82rem;
+      border-radius: 7px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.10);
+      color: var(--muted);
+      box-shadow: none;
+    }
+    .tab-btn.active {
+      background: var(--metal-btn-primary);
+      border-color: rgba(125, 211, 252, 0.4);
+      color: #fff;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.2);
+    }
+    .pnl-summary {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.32);
+      border: 1px solid rgba(255,255,255,0.10);
+    }
+
+    .add-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; align-items: center; }
+    .add-bar input { flex: 1; min-width: 240px; }
+    .quick-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+    .chip-label { font-size: 0.76rem; color: var(--muted); }
+    .chip {
+      font-size: 0.74rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0.03));
+      color: var(--silver);
+      border: 1px solid rgba(255,255,255,0.15);
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th {
+      text-align: left;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.75rem;
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    tbody tr { cursor: pointer; transition: background 0.12s; }
+    tbody tr:hover td { background: rgba(255,255,255,0.035); }
+    tbody tr.dragging { opacity: 0.45; }
+    tbody tr.drag-over td { border-top: 2px solid var(--gold); }
+    .num { text-align: right; font-family: var(--mono); }
+    th.sortable { cursor: pointer; user-select: none; transition: color 0.15s; }
+    th.sortable:hover { color: var(--accent); }
+    th.sortable.sort-active { color: var(--gold); }
+    .stock-sym { font-family: var(--mono); font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
+    .stock-name { font-size: 0.78rem; color: var(--silver); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+
+    .mini-input {
+      width: 74px;
+      padding: 3px 6px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      text-align: right;
+    }
+    .btn-remove {
+      padding: 3px 8px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      background: rgba(255,255,255,0.04);
+      box-shadow: none;
+    }
+    .btn-remove:hover { color: var(--up); border-color: rgba(244,63,94,0.4); }
+
+    /* Interactive Chart Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 11, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 820px;
+      background: var(--metal-panel);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-top-color: rgba(255,255,255,0.3);
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .modal-title { font-size: 1.1rem; font-weight: 800; color: #fff; }
+    .range-btns { display: flex; gap: 6px; }
+    .range-btn { padding: 4px 10px; font-size: 0.78rem; }
+    .range-btn.active { background: var(--metal-btn-primary); border-color: var(--accent); }
+    .chart-stage {
+      position: relative;
+      background: rgba(0,0,0,0.32);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+      height: 310px;
+    }
+    .chart-tooltip {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--gold);
+      margin-bottom: 6px;
+      min-height: 20px;
+    }
+
+    /* Morning Briefing & News Section */
+    .briefing-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 16px;
+      margin-top: 26px;
+    }
+    @media (max-width: 980px) {
+      .briefing-grid { grid-template-columns: 1fr; }
+    }
+    .briefing-panel {
+      background: var(--metal-panel);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-top-color: var(--rim-light);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .us-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 8px;
+    }
+    .us-mini-pill {
+      background: linear-gradient(145deg, #212834, #141922);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-top-color: rgba(255,255,255,0.18);
+      border-radius: 9px;
+      padding: 9px 10px;
+      cursor: pointer;
+    }
+    .us-mini-pill:hover { border-color: rgba(255,255,255,0.28); }
+    .us-mini-name { font-size: 0.74rem; color: var(--muted); font-weight: 600; }
+    .us-mini-val { font-family: var(--mono); font-size: 0.96rem; font-weight: 700; margin-top: 2px; }
+    .us-mini-pct { font-family: var(--mono); font-size: 0.76rem; font-weight: 700; }
+
+    .outlook-box {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .outlook-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+    .outlook-stance {
+      font-size: 0.88rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 6px;
+    }
+    .outlook-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.82rem;
+      color: var(--silver);
+    }
+    .outlook-list li::before { content: "• "; color: var(--gold); font-weight: 700; }
+
+    .news-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 410px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .news-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.025);
+      border: 1px solid rgba(255,255,255,0.06);
+      text-decoration: none;
+      color: var(--text);
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .news-item:hover {
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(125,211,252,0.3);
+    }
+    .news-title { font-size: 0.86rem; font-weight: 600; line-height: 1.45; }
+    .news-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 0.72rem; color: var(--muted); }
+    .tag-bull { background: rgba(244,63,94,0.18); color: #fb7185; border: 1px solid rgba(244,63,94,0.35); padding: 0 6px; border-radius: 4px; font-weight: 700; font-size: 0.68rem; }
+    .tag-bear { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.35); padding: 0 6px; border-radius: 4px; font-weight: 700; font-size: 0.68rem; }
+    .tag-macro { background: rgba(226,194,117,0.15); color: var(--gold); border: 1px solid rgba(226,194,117,0.32); padding: 0 6px; border-radius: 4px; font-weight: 700; font-size: 0.68rem; }
+
+    .error-msg { color: var(--warn); font-size: 0.84rem; margin-bottom: 8px; }
+
+    /* 00406A NAV Reconciliation Panel */
+    .etf-nav-box {
+      display: none;
+      background: linear-gradient(155deg, #1b2330 0%, #111620 100%);
+      border: 1px solid rgba(226, 194, 117, 0.32);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+    .etf-nav-box.active { display: block; }
+    .etf-nav-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .etf-kpi {
+      background: rgba(0,0,0,0.32);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .etf-kpi-label { font-size: 0.74rem; color: var(--muted); }
+    .etf-kpi-val { font-family: var(--mono); font-size: 1.24rem; font-weight: 800; margin-top: 2px; }
+    .etf-kpi-sub { font-family: var(--mono); font-size: 0.72rem; color: var(--silver); margin-top: 2px; }
+    .etf-pos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 10px;
+    }
+    .etf-pos-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+    }
+
+    /* Mobile RWD Optimization */
+    @media (max-width: 768px) {
+      .container { padding: 12px 10px 36px; }
+      header { padding: 12px 14px; gap: 10px; }
+      .brand-title { font-size: 1.05rem; }
+      .controls { width: 100%; gap: 6px; }
+      .controls button, .controls select { padding: 6px 9px; font-size: 0.78rem; }
+      .clock-bar { padding: 8px 10px; font-size: 0.72rem; }
+      .clock-list { gap: 10px; }
+      .drag-hint { display: none; }
+
+      .macro-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .card { padding: 11px 12px; gap: 6px; border-radius: 11px; }
+      .card.card-hero { grid-column: span 2; }
+      .card-label { font-size: 0.78rem; }
+      .card-sub { font-size: 0.64rem; }
+      .card-price { font-size: 1.12rem; }
+      .card-hero .card-price { font-size: 1.48rem; }
+      .badge { font-size: 0.66rem; padding: 2px 5px; }
+      .card-meta { font-size: 0.64rem; }
+      .basis-row { font-size: 0.66rem; padding: 2px 6px; }
+
+      .heatmap-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+      }
+      .heat-tile { padding: 8px 7px; }
+      .heat-name { font-size: 0.74rem; }
+      .heat-pct { font-size: 0.84rem; }
+
+      .watchlist-panel { padding: 12px 10px; }
+      .etf-nav-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .etf-kpi-val { font-size: 1.02rem; }
+      .table-wrap { -webkit-overflow-scrolling: touch; }
+      th, td { padding: 9px 8px; font-size: 0.8rem; }
+      th:first-child, td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #131822;
+        border-right: 1px solid rgba(255,255,255,0.08);
+        max-width: 155px;
+      }
+      .stock-name { max-width: 140px; }
+
+      .modal-box { padding: 14px 14px; }
+      .chart-stage { height: 230px; padding: 8px; }
+    }
+    footer { margin-top: 24px; text-align: center; font-size: 0.75rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand-title">
+          <span class="live-dot"></span>
+          <span>PRO MARKET TERMINAL</span>
+          <span class="brand-badge">INSTITUTIONAL DESK</span>
+        </div>
+        <div class="subtitle">最後更新：<span id="lastUpdated">載入中...</span> ｜ 平行加速抓取 ｜ 點擊任意卡片或個股可看走勢圖</div>
+      </div>
+      <div class="controls">
+        <label style="font-size:0.8rem;color:var(--muted);">自動更新</label>
+        <select id="refreshInterval">
+          <option value="15" selected>每 15 秒</option>
+          <option value="30">每 30 秒</option>
+          <option value="60">每 60 秒</option>
+          <option value="0">手動更新</option>
+        </select>
+        <span id="countdown" style="font-family:var(--mono);font-size:0.82rem;color:var(--gold);min-width:34px;font-weight:700;"></span>
+        <button onclick="document.getElementById('newsSection').scrollIntoView({behavior:'smooth'})">📰 晨間簡報 &amp; 新聞</button>
+        <button onclick="resetLayout()" title="還原預設卡片排序">重置排序</button>
+        <button class="primary" id="refreshBtn" onclick="fetchAll()">立即更新</button>
+      </div>
+    </header>
+
+    <!-- Global Market Timezone & Countdown Bar -->
+    <div class="clock-bar">
+      <div class="clock-list" id="globalClocks"></div>
+      <div class="us-countdown" id="usCountdown">美股時段計算中...</div>
+    </div>
+
+    <!-- Taiwan & TWD Section -->
+    <div class="section-bar">
+      <div class="section-title">台股核心與匯率指標（點擊卡片看走勢・拖曳可調整順序）</div>
+      <span class="drag-hint">⠿ 拖曳卡片調整位置</span>
+    </div>
+    <section class="macro-grid" id="grid-tw" data-grid-key="tw">
+      <!-- TAIEX Hero -->
+      <div class="card card-hero" draggable="true" data-card-id="taiex" onclick="openChart('TAIEX', '台股加權指數（大盤）')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">台股加權指數（大盤）</div>
+            <div class="card-sub">TWSE TAIEX</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">TAIEX</span>
+            <span class="state-pill state-closed" id="taiex-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="taiex-price">--</div>
+          <div class="badge is-flat" id="taiex-change">--</div>
+        </div>
+        <div class="basis-row">
+          <span id="taiex-vol">成交額：--</span>
+          <span id="taiex-est" style="color:var(--gold);">預估量：--</span>
+        </div>
+        <svg class="sparkline" id="taiex-chart" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="taiex-range">低 -- / 高 --</span>
+          <span id="taiex-time">--</span>
+        </div>
+      </div>
+
+      <!-- TXF Hero -->
+      <div class="card card-hero" draggable="true" data-card-id="txf" onclick="openChart('TXF', '台股期貨（台指期近月）')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">台股期貨（台指期近月）</div>
+            <div class="card-sub" id="txf-session">TAIFEX TXF</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code" id="txf-code">TXF</span>
+            <span class="state-pill state-night" id="txf-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="txf-price">--</div>
+          <div class="badge is-flat" id="txf-change">--</div>
+        </div>
+        <div class="basis-row">
+          <span style="color:var(--muted);">期現貨價差（期 - 現）</span>
+          <span id="txf-basis">--</span>
+        </div>
+        <svg class="sparkline" id="txf-chart" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="txf-range">低 -- / 高 --</span>
+          <span id="txf-time">--</span>
+        </div>
+      </div>
+
+      <!-- OTC -->
+      <div class="card" draggable="true" data-card-id="otc" onclick="openChart('OTC', '櫃買指數（OTC）')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">櫃買指數（OTC）</div>
+            <div class="card-sub">TPEx Index</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">OTC</span>
+            <span class="state-pill state-closed" id="otc-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="otc-price">--</div>
+          <div class="badge is-flat" id="otc-change">--</div>
+        </div>
+        <div class="basis-row">
+          <span id="otc-vol">成交額：--</span>
+          <span id="otc-est" style="color:var(--gold);">預估量：--</span>
+        </div>
+        <svg class="sparkline" id="otc-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="otc-range">低 -- / 高 --</span>
+          <span id="otc-time">--</span>
+        </div>
+      </div>
+
+      <!-- TAIWAN VIX -->
+      <div class="card" draggable="true" data-card-id="vix" onclick="openChart('VIX', '台指選擇權波動率指數')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">台指選擇權波動率指數</div>
+            <div class="card-sub" id="vix-status">TAIFEX VIX</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code" id="vix-level">--</span>
+            <span class="state-pill state-closed" id="vix-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="vix-price">--</div>
+          <div class="badge is-flat" id="vix-change">--</div>
+        </div>
+        <svg class="sparkline" id="vix-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="vix-range">低 -- / 高 --</span>
+          <span id="vix-time">--</span>
+        </div>
+      </div>
+
+      <!-- USD/TWD -->
+      <div class="card" draggable="true" data-card-id="usdtwd" onclick="openChart('TWD=X', '美元兌台幣匯率')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">美元兌台幣匯率</div>
+            <div class="card-sub">USD / TWD</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">TWD=X</span>
+            <span class="state-pill state-live" id="usd-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="usd-price">--</div>
+          <div class="badge is-flat" id="usd-change">--</div>
+        </div>
+        <svg class="sparkline" id="usd-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="usd-range">低 -- / 高 --</span>
+          <span id="usd-time">--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- International Markets Section -->
+    <div class="section-bar">
+      <div class="section-title">國際市場與宏觀指標（日韓大盤・美股期指・美元・美債・原油・比特幣）</div>
+      <span class="drag-hint">⠿ 拖曳卡片調整位置</span>
+    </div>
+    <section class="macro-grid" id="grid-intl" data-grid-key="intl">
+      <!-- Nasdaq Hero -->
+      <div class="card card-hero" draggable="true" data-card-id="nq" onclick="openChart('NQ=F', '那斯達克 100 電子期貨')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">那斯達克 100 電子期貨</div>
+            <div class="card-sub">Nasdaq 100 E-mini Futures</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">NQ=F</span>
+            <span class="state-pill state-live" id="nq-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="nq-price">--</div>
+          <div class="badge is-flat" id="nq-change">--</div>
+        </div>
+        <svg class="sparkline" id="nq-chart" viewBox="0 0 240 44" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="nq-range">低 -- / 高 --</span>
+          <span id="nq-time">--</span>
+        </div>
+      </div>
+
+      <!-- Nikkei 225 -->
+      <div class="card" draggable="true" data-card-id="nikkei" onclick="openChart('^N225', '日經 225 指數')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">日本股市大盤（日經 225）</div>
+            <div class="card-sub">Nikkei 225</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">^N225</span>
+            <span class="state-pill state-closed" id="n225-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="n225-price">--</div>
+          <div class="badge is-flat" id="n225-change">--</div>
+        </div>
+        <svg class="sparkline" id="n225-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="n225-range">低 -- / 高 --</span>
+          <span id="n225-time">--</span>
+        </div>
+      </div>
+
+      <!-- KOSPI -->
+      <div class="card" draggable="true" data-card-id="kospi" onclick="openChart('^KS11', '韓國 KOSPI 指數')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">韓國股市大盤（KOSPI）</div>
+            <div class="card-sub">Korea Composite</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">^KS11</span>
+            <span class="state-pill state-closed" id="ks11-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="ks11-price">--</div>
+          <div class="badge is-flat" id="ks11-change">--</div>
+        </div>
+        <svg class="sparkline" id="ks11-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="ks11-range">低 -- / 高 --</span>
+          <span id="ks11-time">--</span>
+        </div>
+      </div>
+
+      <!-- SOX -->
+      <div class="card" draggable="true" data-card-id="sox" onclick="openChart('^SOX', '費城半導體指數')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">費城半導體指數（費半）</div>
+            <div class="card-sub">PHLX Semiconductor</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">^SOX</span>
+            <span class="state-pill state-closed" id="sox-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="sox-price">--</div>
+          <div class="badge is-flat" id="sox-change">--</div>
+        </div>
+        <svg class="sparkline" id="sox-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="sox-range">低 -- / 高 --</span>
+          <span id="sox-time">--</span>
+        </div>
+      </div>
+
+      <!-- DXY -->
+      <div class="card" draggable="true" data-card-id="dxy" onclick="openChart('DX-Y.NYB', '美元指數 (DXY)')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">美元指數（DXY）</div>
+            <div class="card-sub">ICE US Dollar Index</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">DX-Y.NYB</span>
+            <span class="state-pill state-live" id="dxy-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="dxy-price">--</div>
+          <div class="badge is-flat" id="dxy-change">--</div>
+        </div>
+        <svg class="sparkline" id="dxy-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="dxy-range">低 -- / 高 --</span>
+          <span id="dxy-time">--</span>
+        </div>
+      </div>
+
+      <!-- TNX -->
+      <div class="card" draggable="true" data-card-id="tnx" onclick="openChart('^TNX', '美國 10 年期國債殖利率')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">美國 10 年期國債殖利率</div>
+            <div class="card-sub">US 10Y Treasury Yield</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">^TNX</span>
+            <span class="state-pill state-closed" id="tnx-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="tnx-price">--</div>
+          <div class="badge is-flat" id="tnx-change">--</div>
+        </div>
+        <svg class="sparkline" id="tnx-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="tnx-range">低 -- / 高 --</span>
+          <span id="tnx-time">--</span>
+        </div>
+      </div>
+
+      <!-- Brent -->
+      <div class="card" draggable="true" data-card-id="brent" onclick="openChart('BZ=F', '布倫特原油 (Brent)')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">布倫特原油（Brent）</div>
+            <div class="card-sub">USD / bbl</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">BZ=F</span>
+            <span class="state-pill state-live" id="brent-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="brent-price">--</div>
+          <div class="badge is-flat" id="brent-change">--</div>
+        </div>
+        <svg class="sparkline" id="brent-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="brent-range">低 -- / 高 --</span>
+          <span id="brent-time">--</span>
+        </div>
+      </div>
+
+      <!-- Bitcoin -->
+      <div class="card" draggable="true" data-card-id="btc" onclick="openChart('BTC-USD', '比特幣 (Bitcoin)')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">比特幣（Bitcoin）</div>
+            <div class="card-sub">BTC / USD</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">BTC-USD</span>
+            <span class="state-pill state-24h" id="btc-state">24H</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="btc-price">--</div>
+          <div class="badge is-flat" id="btc-change">--</div>
+        </div>
+        <svg class="sparkline" id="btc-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="btc-range">低 -- / 高 --</span>
+          <span id="btc-time">--</span>
+        </div>
+      </div>
+
+      <!-- CBOE VIX -->
+      <div class="card" draggable="true" data-card-id="usvix" onclick="openChart('^VIX', '美股恐慌指數 (CBOE VIX)')">
+        <div class="card-header">
+          <div>
+            <div class="card-label">美股恐慌指數（CBOE VIX）</div>
+            <div class="card-sub">S&P 500 Volatility</div>
+          </div>
+          <div class="card-right-tags">
+            <span class="card-code">^VIX</span>
+            <span class="state-pill state-closed" id="usvix-state">--</span>
+          </div>
+        </div>
+        <div class="card-value-row">
+          <div class="card-price" id="usvix-price">--</div>
+          <div class="badge is-flat" id="usvix-change">--</div>
+        </div>
+        <svg class="sparkline" id="usvix-chart" viewBox="0 0 240 32" preserveAspectRatio="none"></svg>
+        <div class="card-meta">
+          <span id="usvix-range">低 -- / 高 --</span>
+          <span id="usvix-time">--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Taiwan Sector Heatmap -->
+    <div class="section-bar">
+      <div class="section-title">台股類股強弱熱力圖（依即時漲跌幅由強到弱排列）</div>
+    </div>
+    <section class="heatmap-grid" id="heatmapGrid"></section>
+
+    <!-- Watchlist with Tabs & Portfolio P&L -->
+    <div class="section-bar">
+      <div class="section-title">自選股分頁與庫存損益試算（拖曳列可調整順序・點擊看走勢）</div>
+    </div>
+    <section class="watchlist-panel">
+      <div class="tabs-bar">
+        <div class="tabs-list" id="tabsList"></div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button id="resetSortBtn" onclick="resetStockSort()" style="display:none;padding:5px 10px;font-size:0.78rem;color:var(--gold);border-color:rgba(226,194,117,0.35);">↺ 回到自訂順序</button>
+          <div class="pnl-summary" id="pnlSummary">分頁損益：--</div>
+        </div>
+      </div>
+
+      <div class="add-bar">
+        <input type="text" id="symbolInput" placeholder="輸入代號（台股輸入 2330 或 2330.TW / 6547.TWO；美股輸入 NVDA、AAPL）" onkeydown="if(event.key==='Enter') addSymbol()" />
+        <button class="primary" onclick="addSymbol()">+ 加入目前分頁</button>
+      </div>
+      <div class="quick-chips">
+        <span class="chip-label">快速加入：</span>
+        <span class="chip" onclick="quickAdd('2330.TW')">2330.TW 台積電</span>
+        <span class="chip" onclick="quickAdd('0050.TW')">0050.TW 元大台灣50</span>
+        <span class="chip" onclick="quickAdd('2317.TW')">2317.TW 鴻海</span>
+        <span class="chip" onclick="quickAdd('2454.TW')">2454.TW 聯發科</span>
+        <span class="chip" onclick="quickAdd('NVDA')">NVDA 輝達</span>
+        <span class="chip" onclick="quickAdd('TSM')">TSM 台積電ADR</span>
+      </div>
+
+      <div id="addError" class="error-msg"></div>
+
+      <!-- 00406A Real-time NAV & CTBC Reconciliation -->
+      <div class="etf-nav-box" id="etf00406aBox">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="font-size:0.9rem;font-weight:800;color:var(--gold);">00406A 盤中即時淨值試算 &amp; 中信投信官方核對</div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button id="sortNavImpactBtn" onclick="toggleStockSort('navImpact')" style="padding:4px 10px;font-size:0.76rem;">淨值影響排序 <span class="sort-ind">⇅</span></button>
+            <div style="font-size:0.74rem;color:var(--muted);" id="etfNavMeta">載入部位資料中...</div>
+          </div>
+        </div>
+        <div class="etf-nav-kpis" id="etfNavKpis"></div>
+        <div class="etf-pos-grid" id="etfNavPositions"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>代號 / 中文名稱 <span id="th-navImpact" class="sortable" style="display:none;margin-left:6px;padding:1px 6px;border-radius:4px;border:1px solid rgba(226,194,117,0.35);color:var(--gold);cursor:pointer;" onclick="toggleStockSort('navImpact')">淨值貢獻 <span class="sort-ind">⇅</span></span></th>
+              <th>狀態</th>
+              <th class="num sortable" id="th-price" onclick="toggleStockSort('price')">即時成交價 <span class="sort-ind">⇅</span></th>
+              <th class="num sortable" id="th-change" onclick="toggleStockSort('change')">漲跌 <span class="sort-ind">⇅</span></th>
+              <th class="num sortable" id="th-changePct" onclick="toggleStockSort('changePct')">漲跌幅 <span class="sort-ind">⇅</span></th>
+              <th class="num">成交量</th>
+              <th class="num">持股(股)</th>
+              <th class="num">成本價</th>
+              <th class="num">未實現損益</th>
+              <th class="num">市場時間</th>
+              <th class="num">操作</th>
+            </tr>
+          </thead>
+          <tbody id="stockTableBody">
+            <tr><td colspan="11" style="text-align:center;color:var(--muted);padding:24px;">載入報價中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Morning Briefing, TW Outlook & Financial News Section -->
+    <div class="section-bar" id="newsSection" style="margin-top:26px;">
+      <div class="section-title">晨間美股總覽・財經新聞 &amp; 今日台股開盤推演</div>
+      <button onclick="fetchBriefing()" style="padding:5px 10px;font-size:0.76rem;">↻ 更新新聞簡報</button>
+    </div>
+    <section class="briefing-grid">
+      <div class="briefing-panel">
+        <div style="font-size:0.86rem;font-weight:700;color:var(--silver);">前晚美股指數與台積電 ADR 表現</div>
+        <div class="us-mini-grid" id="usMiniGrid">
+          <div class="us-mini-pill"><div class="us-mini-name">載入中...</div></div>
+        </div>
+        <div class="outlook-box">
+          <div class="outlook-head">
+            <span style="font-size:0.86rem;font-weight:700;color:#fff;">今日台股盤勢推演</span>
+            <span class="outlook-stance badge is-flat" id="outlookStance">評估中...</span>
+          </div>
+          <ul class="outlook-list" id="outlookReasons">
+            <li>正在彙整美股、費半與台指期訊號...</li>
+          </ul>
+          <div style="font-size:0.7rem;color:var(--muted);margin-top:8px;">※ 依據台指期、費半、TSM ADR、VIX 與美債殖利率自動推演，僅供盤前參考，非投資建議。</div>
+        </div>
+      </div>
+
+      <div class="briefing-panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span style="font-size:0.86rem;font-weight:700;color:var(--silver);">即時財經新聞（多空與總經自動標記）</span>
+          <div class="tabs-list" id="newsCatTabs">
+            <button class="tab-btn active" onclick="switchNewsCat('all', this)">全部重點</button>
+            <button class="tab-btn" onclick="switchNewsCat('us_stock', this)">美股動態</button>
+            <button class="tab-btn" onclick="switchNewsCat('wd_macro', this)">世界總經</button>
+            <button class="tab-btn" onclick="switchNewsCat('tw_stock', this)">台股焦點</button>
+          </div>
+        </div>
+        <div class="news-list" id="newsList">
+          <div style="color:var(--muted);font-size:0.84rem;padding:16px;text-align:center;">載入最新財經新聞中...</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      資料來源：臺灣證券交易所 (TWSE)、臺灣期貨交易所 (TAIFEX)、Yahoo Finance 即時行情 API（僅供參考，實際交易以券商與交易所為準）
+    </footer>
+  </div>
+
+  <!-- Interactive Chart Modal -->
+  <div class="modal-backdrop" id="chartModal" onclick="if(event.target===this) closeChart()">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle">走勢圖</div>
+        <div class="range-btns" id="rangeBtns">
+          <button class="range-btn active" onclick="changeChartRange('1d', this)">1日</button>
+          <button class="range-btn" onclick="changeChartRange('5d', this)">5日</button>
+          <button class="range-btn" onclick="changeChartRange('1mo', this)">1個月</button>
+          <button class="range-btn" onclick="changeChartRange('3mo', this)">3個月</button>
+          <button onclick="closeChart()" style="margin-left:8px;">✕ 關閉</button>
+        </div>
+      </div>
+      <div class="chart-tooltip" id="chartTooltip">移動滑鼠至圖表上可檢視詳細價位與時間</div>
+      <div class="chart-stage">
+        <svg id="modalChartSvg" width="100%" height="100%" viewBox="0 0 760 280" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TABS_STORAGE_KEY = 'market_monitor_tabs_v2';
+    const LAYOUT_KEY = 'market_monitor_card_layout_v2';
+    const TW50_SYMBOLS = [
+      '2330.TW','2454.TW','2317.TW','2308.TW','3711.TW','2881.TW','1303.TW','2383.TW','2412.TW','2882.TW',
+      '2382.TW','2891.TW','2303.TW','2408.TW','3037.TW','2345.TW','3017.TW','6669.TW','2885.TW','2887.TW',
+      '2886.TW','6505.TW','2884.TW','2395.TW','2880.TW','2357.TW','2059.TW','2890.TW','3008.TW','2603.TW',
+      '6446.TW','2892.TW','3231.TW','2344.TW','3045.TW','2883.TW','2301.TW','1216.TW','5880.TW','4904.TW',
+      '1301.TW','2379.TW','4958.TW','2207.TW','2002.TW','3034.TW','5876.TW','4938.TW','2449.TW','5871.TW'
+    ];
+    const OTC50_SYMBOLS = [
+      '5274.TWO','6223.TWO','8299.TWO','6488.TWO','3529.TWO','3105.TWO','3293.TWO','5347.TWO','7734.TWO','6274.TWO',
+      '8069.TWO','3081.TWO','3260.TWO','3491.TWO','6147.TWO','5483.TWO','5536.TWO','3264.TWO','3324.TWO','5289.TWO',
+      '6510.TWO','3374.TWO','6187.TWO','8358.TWO','5904.TWO','1815.TWO','6548.TWO','4749.TWO','6121.TWO','7828.TWO',
+      '7856.TWO','1785.TWO','3131.TWO','6182.TWO','3680.TWO','4979.TWO','3163.TWO','6290.TWO','3227.TWO','4966.TWO',
+      '5351.TWO','4991.TWO','3211.TWO','4772.TWO','6173.TWO','7751.TWO','6683.TWO','6584.TWO','3718.TWO','8932.TWO'
+    ];
+    const ETF_00406A_SYMBOLS = [
+      '2330.TW','2383.TW','2454.TW','3017.TW','3653.TW','3711.TW','6223.TWO','3443.TW','2345.TW','1303.TW',
+      '2308.TW','2368.TW','3665.TW','3105.TWO','2059.TW','2303.TW','6669.TW','3008.TW','6805.TW','5274.TWO',
+      '2882.TW','4958.TW','1815.TWO','8996.TW','3661.TW','6515.TW','1326.TW','6446.TW','1560.TW','2886.TW',
+      '4938.TW','7769.TW','2885.TW','3264.TWO','1519.TW','2887.TW','3231.TW','6213.TW','2881.TW','3167.TW',
+      '6715.TW','2884.TW','3529.TWO','8358.TWO','6510.TWO','2382.TW','2317.TW','3491.TWO','6285.TW','2890.TW',
+      '2360.TW','2610.TW','1727.TW','4770.TW','2395.TW','8150.TW'
+    ];
+    const toItems = syms => syms.map(symbol => ({ symbol, shares: 0, cost: 0 }));
+
+    const DEFAULT_TABS = {
+      activeId: 'tw-core',
+      addedDefaultEtfTabsV2: true,
+      addedTop50CoreTabsV3: true,
+      sortedByMcapV4: true,
+      added00406ATabV5: true,
+      tabs: [
+        { id: 'tw-core', name: '台股核心', items: toItems(TW50_SYMBOLS) },
+        { id: 'otc-core', name: '上櫃核心', items: toItems(OTC50_SYMBOLS) },
+        { id: 'tw-00406a', name: '00406A成分股', items: toItems(ETF_00406A_SYMBOLS) },
+        { id: 'tw-highdiv', name: '高股息ETF', items: [
+          { symbol: '0056.TW', shares: 0, cost: 0 },
+          { symbol: '00878.TW', shares: 0, cost: 0 },
+          { symbol: '00919.TW', shares: 0, cost: 0 },
+          { symbol: '00929.TW', shares: 0, cost: 0 },
+          { symbol: '00713.TW', shares: 0, cost: 0 },
+          { symbol: '00940.TW', shares: 0, cost: 0 },
+          { symbol: '00918.TW', shares: 0, cost: 0 },
+          { symbol: '00915.TW', shares: 0, cost: 0 },
+          { symbol: '00939.TW', shares: 0, cost: 0 },
+          { symbol: '00934.TW', shares: 0, cost: 0 },
+          { symbol: '00936.TW', shares: 0, cost: 0 },
+          { symbol: '00900.TW', shares: 0, cost: 0 },
+          { symbol: '00701.TW', shares: 0, cost: 0 },
+          { symbol: '00731.TW', shares: 0, cost: 0 },
+          { symbol: '00946.TW', shares: 0, cost: 0 },
+          { symbol: '00944.TW', shares: 0, cost: 0 }
+        ]},
+        { id: 'tw-bond', name: '債券ETF', items: [
+          { symbol: '00679B.TWO', shares: 0, cost: 0 },
+          { symbol: '00687B.TWO', shares: 0, cost: 0 },
+          { symbol: '00931B.TWO', shares: 0, cost: 0 },
+          { symbol: '00764B.TWO', shares: 0, cost: 0 },
+          { symbol: '00795B.TWO', shares: 0, cost: 0 },
+          { symbol: '00696B.TWO', shares: 0, cost: 0 },
+          { symbol: '00857B.TWO', shares: 0, cost: 0 },
+          { symbol: '00719B.TWO', shares: 0, cost: 0 },
+          { symbol: '00937B.TWO', shares: 0, cost: 0 },
+          { symbol: '00720B.TWO', shares: 0, cost: 0 },
+          { symbol: '00751B.TWO', shares: 0, cost: 0 },
+          { symbol: '00725B.TWO', shares: 0, cost: 0 },
+          { symbol: '00772B.TWO', shares: 0, cost: 0 },
+          { symbol: '00740B.TWO', shares: 0, cost: 0 },
+          { symbol: '00933B.TWO', shares: 0, cost: 0 },
+          { symbol: '00724B.TWO', shares: 0, cost: 0 },
+          { symbol: '00948B.TWO', shares: 0, cost: 0 },
+          { symbol: '00953B.TW', shares: 0, cost: 0 },
+          { symbol: '00945B.TW', shares: 0, cost: 0 },
+          { symbol: '00741B.TWO', shares: 0, cost: 0 }
+        ]},
+        { id: 'us-tech', name: '美股追蹤', items: [{ symbol: 'NVDA', shares: 0, cost: 0 }, { symbol: 'TSM', shares: 0, cost: 0 }] }
+      ]
+    };
+
+    let tabState = loadTabs();
+    let countdownSec = 15;
+    let draggedCard = null;
+    let isDraggingCard = false;
+    let draggedRowSym = null;
+    let prevPrices = {};
+    let sessionSeries = { taiex: [], otc: [], txf: [] };
+    let latestStocksData = [];
+    let currentChartSym = null;
+    let currentChartRange = '1d';
+
+    function loadTabs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(TABS_STORAGE_KEY));
+        if (saved && Array.isArray(saved.tabs) && saved.tabs.length > 0) {
+          if (!saved.addedDefaultEtfTabsV2) {
+            ['tw-highdiv', 'tw-bond'].forEach(id => {
+              const def = DEFAULT_TABS.tabs.find(t => t.id === id);
+              if (!def) return;
+              const existing = saved.tabs.find(t => t.id === id);
+              if (!existing) {
+                saved.tabs.push(JSON.parse(JSON.stringify(def)));
+              } else {
+                def.items.forEach(di => {
+                  if (!existing.items.some(ei => ei.symbol === di.symbol)) {
+                    existing.items.push(JSON.parse(JSON.stringify(di)));
+                  }
+                });
+              }
+            });
+            saved.addedDefaultEtfTabsV2 = true;
+            localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(saved));
+          }
+          if (!saved.addedTop50CoreTabsV3) {
+            const twCore = saved.tabs.find(t => t.id === 'tw-core');
+            if (twCore) {
+              TW50_SYMBOLS.forEach(sym => {
+                if (!twCore.items.some(i => i.symbol === sym)) twCore.items.push({ symbol: sym, shares: 0, cost: 0 });
+              });
+            }
+            if (!saved.tabs.some(t => t.id === 'otc-core')) {
+              const twIdx = saved.tabs.findIndex(t => t.id === 'tw-core');
+              const otcTab = { id: 'otc-core', name: '上櫃核心', items: toItems(OTC50_SYMBOLS) };
+              saved.tabs.splice(twIdx >= 0 ? twIdx + 1 : 1, 0, otcTab);
+            }
+            saved.addedTop50CoreTabsV3 = true;
+            localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(saved));
+          }
+          if (!saved.sortedByMcapV4) {
+            const reorderByRef = (items, refOrder) => {
+              const map = new Map(items.map(i => [i.symbol, i]));
+              const ordered = [];
+              refOrder.forEach(sym => {
+                if (map.has(sym)) { ordered.push(map.get(sym)); map.delete(sym); }
+                else ordered.push({ symbol: sym, shares: 0, cost: 0 });
+              });
+              map.forEach(extra => ordered.push(extra));
+              return ordered;
+            };
+            const twCore = saved.tabs.find(t => t.id === 'tw-core');
+            if (twCore) twCore.items = reorderByRef(twCore.items, TW50_SYMBOLS);
+            const otcCore = saved.tabs.find(t => t.id === 'otc-core');
+            if (otcCore) otcCore.items = reorderByRef(otcCore.items, OTC50_SYMBOLS);
+            saved.sortedByMcapV4 = true;
+            localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(saved));
+          }
+          if (!saved.added00406ATabV5) {
+            if (!saved.tabs.some(t => t.id === 'tw-00406a')) {
+              const otcIdx = saved.tabs.findIndex(t => t.id === 'otc-core');
+              const tab00406a = { id: 'tw-00406a', name: '00406A成分股', items: toItems(ETF_00406A_SYMBOLS) };
+              saved.tabs.splice(otcIdx >= 0 ? otcIdx + 1 : 2, 0, tab00406a);
+            }
+            saved.added00406ATabV5 = true;
+            localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(saved));
+          }
+          return saved;
+        }
+      } catch {}
+      return JSON.parse(JSON.stringify(DEFAULT_TABS));
+    }
+
+    function saveTabs() {
+      localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify(tabState));
+    }
+
+    function getActiveTab() {
+      return tabState.tabs.find(t => t.id === tabState.activeId) || tabState.tabs[0];
+    }
+
+    /* Global Clocks & US Market Countdown */
+    function updateGlobalClocks() {
+      const now = new Date();
+      const zones = [
+        { label: '台北', tz: 'Asia/Taipei', open: 900, close: 1330 },
+        { label: '東京', tz: 'Asia/Tokyo', open: 900, close: 1500 },
+        { label: '倫敦', tz: 'Europe/London', open: 800, close: 1630 },
+        { label: '紐約', tz: 'America/New_York', open: 930, close: 1600 }
+      ];
+      const html = zones.map(z => {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: z.tz, hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', hour12: false
+        }).formatToParts(now);
+        const get = t => parts.find(p => p.type === t)?.value || '00';
+        const hhmm = parseInt(get('hour') + get('minute'), 10);
+        const wd = get('weekday');
+        const isOpen = (wd !== 'Sat' && wd !== 'Sun' && hhmm >= z.open && hhmm <= z.close);
+        const cls = isOpen ? 'state-live' : 'state-closed';
+        const txt = isOpen ? '開盤中' : '休市';
+        return `<div class="clock-item"><span>${z.label}</span><span class="clock-time">${get('hour')}:${get('minute')}:${get('second')}</span><span class="clock-status ${cls}">${txt}</span></div>`;
+      }).join('');
+      document.getElementById('globalClocks').innerHTML = html;
+
+      // US Market Countdown (New York 09:30 - 16:00)
+      const nyParts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', hour12: false
+      }).formatToParts(now);
+      const nyGet = t => parseInt(nyParts.find(p => p.type === t)?.value || '0', 10);
+      const nyWd = nyParts.find(p => p.type === 'weekday')?.value;
+      const nySec = nyGet('hour') * 3600 + nyGet('minute') * 60 + nyGet('second');
+      const openSec = 9 * 3600 + 30 * 60;
+      const closeSec = 16 * 3600;
+      const cdEl = document.getElementById('usCountdown');
+
+      if (nyWd === 'Sat' || nyWd === 'Sun') {
+        cdEl.textContent = '美股週末休市中';
+      } else if (nySec >= openSec && nySec < closeSec) {
+        const rem = closeSec - nySec;
+        cdEl.textContent = `美股交易中｜距收盤 ${fmtHMS(rem)}`;
+      } else {
+        const rem = nySec < openSec ? (openSec - nySec) : (86400 - nySec + openSec);
+        cdEl.textContent = `距美股開盤 ${fmtHMS(rem)}`;
+      }
+    }
+
+    function fmtHMS(sec) {
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    /* Drag & Drop Cards */
+    function applySavedCardLayout() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}');
+        document.querySelectorAll('.macro-grid').forEach(grid => {
+          const order = saved[grid.dataset.gridKey];
+          if (!Array.isArray(order)) return;
+          order.forEach(id => {
+            const card = grid.querySelector(`[data-card-id="${id}"]`);
+            if (card) grid.appendChild(card);
+          });
+        });
+      } catch {}
+    }
+
+    function saveCardLayout() {
+      const layout = {};
+      document.querySelectorAll('.macro-grid').forEach(grid => {
+        layout[grid.dataset.gridKey] = Array.from(grid.querySelectorAll('.card')).map(c => c.dataset.cardId);
+      });
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    }
+
+    function resetLayout() {
+      localStorage.removeItem(LAYOUT_KEY);
+      location.reload();
+    }
+
+    function initCardDrag() {
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+        document.querySelectorAll('.card').forEach(c => c.removeAttribute('draggable'));
+        return;
+      }
+      document.querySelectorAll('.macro-grid').forEach(grid => {
+        grid.querySelectorAll('.card').forEach(card => {
+          card.addEventListener('dragstart', e => {
+            draggedCard = card;
+            isDraggingCard = true;
+            card.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+          });
+          card.addEventListener('dragend', () => {
+            card.classList.remove('dragging');
+            grid.querySelectorAll('.card').forEach(c => c.classList.remove('drag-over'));
+            draggedCard = null;
+            setTimeout(() => { isDraggingCard = false; }, 100);
+          });
+          card.addEventListener('dragover', e => {
+            e.preventDefault();
+            if (draggedCard && draggedCard !== card && draggedCard.parentElement === grid) card.classList.add('drag-over');
+          });
+          card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+          card.addEventListener('drop', e => {
+            e.preventDefault();
+            card.classList.remove('drag-over');
+            if (!draggedCard || draggedCard === card || draggedCard.parentElement !== grid) return;
+            const cards = Array.from(grid.children);
+            if (cards.indexOf(draggedCard) < cards.indexOf(card)) grid.insertBefore(draggedCard, card.nextSibling);
+            else grid.insertBefore(draggedCard, card);
+            saveCardLayout();
+          });
+        });
+      });
+    }
+
+    function fmtNum(val, decimals = 2) {
+      if (val === null || val === undefined || isNaN(val)) return '--';
+      return Number(val).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    function fmtPnlCompact(pnl) {
+      if (pnl === null || pnl === undefined || isNaN(pnl)) return '';
+      const abs = Math.abs(pnl);
+      const sign = pnl > 0 ? '+' : (pnl < 0 ? '-' : '');
+      if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}億`;
+      return `${sign}${Math.round(abs / 1e4).toLocaleString('en-US')}萬`;
+    }
+
+    function fmtTurnover(val) {
+      if (val === null || val === undefined || isNaN(val) || val <= 0) return '--';
+      const yi = val / 1e8;
+      return `${fmtNum(yi, 1)} 億`;
+    }
+
+    function fmtVol(vol, unit) {
+      if (vol === null || vol === undefined || isNaN(vol)) return '--';
+      if (unit === '張') return `${Number(vol).toLocaleString('en-US')} 張`;
+      if (vol >= 1e6) return `${(vol / 1e6).toFixed(2)}M`;
+      return `${Number(vol).toLocaleString('en-US')}`;
+    }
+
+    function dirClass(val) { return val > 0 ? 'is-up' : (val < 0 ? 'is-down' : 'is-flat'); }
+
+    function fmtChange(change, pct, decimals = 2) {
+      if (change === null || change === undefined || isNaN(change)) return '--';
+      const arrow = change > 0 ? '▲' : (change < 0 ? '▼' : '—');
+      const sign = change > 0 ? '+' : '';
+      return `${arrow} ${sign}${fmtNum(change, decimals)} (${sign}${fmtNum(pct, 2)}%)`;
+    }
+
+    function applyStatePill(el, state) {
+      if (!el) return;
+      el.textContent = state || '--';
+      el.className = 'state-pill';
+      if (state === '盤中' || state === '日盤') el.classList.add('state-live');
+      else if (state === '盤前試撮' || state === '收盤試撮') el.classList.add('state-pre');
+      else if (state === '夜盤') el.classList.add('state-night');
+      else if (state === '24H') el.classList.add('state-24h');
+      else el.classList.add('state-closed');
+    }
+
+    function triggerTickFlash(el, key, newVal) {
+      if (!el || newVal === null || newVal === undefined || isNaN(newVal)) return;
+      const oldVal = prevPrices[key];
+      prevPrices[key] = newVal;
+      if (oldVal !== undefined && oldVal !== newVal) {
+        el.classList.remove('flash-up', 'flash-down');
+        void el.offsetWidth; // trigger reflow
+        el.classList.add(newVal > oldVal ? 'flash-up' : 'flash-down');
+      }
+    }
+
+    function renderAreaSparkline(svgId, series, isUp, h = 32) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      if (!Array.isArray(series) || series.length < 2) { svg.innerHTML = ''; return; }
+      const w = 240, pad = 3;
+      const vals = series.map(p => p.value);
+      const min = Math.min(...vals);
+      const max = Math.max(...vals);
+      const span = (max - min) || 1;
+      const coords = vals.map((v, i) => {
+        const x = (i / (vals.length - 1)) * w;
+        const y = h - pad - ((v - min) / span) * (h - pad * 2);
+        return [x.toFixed(1), y.toFixed(1)];
+      });
+      const pts = coords.map(c => `${c[0]},${c[1]}`).join(' ');
+      const areaPts = `0,${h} ${pts} ${w},${h}`;
+      const stroke = isUp ? '#f43f5e' : '#10b981';
+      const gradId = `grad-${svgId}`;
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${stroke}" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0" />
+          </linearGradient>
+        </defs>
+        <polygon fill="url(#${gradId})" points="${areaPts}" />
+        <polyline fill="none" stroke="${stroke}" stroke-width="1.8" points="${pts}" />
+      `;
+    }
+
+    function updateMacroCard(prefix, data, decimals = 2, suffix = '', chartHeight = 32) {
+      const priceEl = document.getElementById(`${prefix}-price`);
+      const chgEl = document.getElementById(`${prefix}-change`);
+      const rangeEl = document.getElementById(`${prefix}-range`);
+      const timeEl = document.getElementById(`${prefix}-time`);
+      const stateEl = document.getElementById(`${prefix}-state`);
+
+      if (!data || !data.ok) {
+        priceEl.textContent = '無法取得';
+        chgEl.textContent = '--';
+        chgEl.className = 'badge is-flat';
+        return;
+      }
+
+      const cls = dirClass(data.change);
+      priceEl.textContent = fmtNum(data.price, decimals) + suffix;
+      priceEl.className = `card-price ${cls}`;
+      triggerTickFlash(priceEl, `macro:${prefix}`, data.price);
+
+      chgEl.textContent = fmtChange(data.change, data.changePct, decimals);
+      chgEl.className = `badge ${cls}`;
+      rangeEl.textContent = `低 ${fmtNum(data.dayLow, decimals)}${suffix} / 高 ${fmtNum(data.dayHigh, decimals)}${suffix}`;
+      timeEl.textContent = (data.marketTime || '').slice(11, 19);
+      applyStatePill(stateEl, data.state);
+
+      let series = Array.isArray(data.series) ? data.series : null;
+      if ((!series || series.length < 2) && sessionSeries[prefix]) {
+        sessionSeries[prefix].push({ value: data.price });
+        if (sessionSeries[prefix].length > 40) sessionSeries[prefix].shift();
+        series = sessionSeries[prefix];
+      }
+      renderAreaSparkline(`${prefix}-chart`, series, data.change >= 0, chartHeight);
+    }
+
+    function updateVixCard(vix) {
+      const priceEl = document.getElementById('vix-price');
+      const chgEl = document.getElementById('vix-change');
+      const rangeEl = document.getElementById('vix-range');
+      const timeEl = document.getElementById('vix-time');
+      const levelEl = document.getElementById('vix-level');
+      const statusEl = document.getElementById('vix-status');
+      const stateEl = document.getElementById('vix-state');
+
+      if (!vix || !vix.ok) { priceEl.textContent = '無法取得'; return; }
+
+      const cls = dirClass(vix.change);
+      priceEl.textContent = fmtNum(vix.value, 2);
+      priceEl.className = `card-price ${cls}`;
+      triggerTickFlash(priceEl, 'macro:vix', vix.value);
+
+      chgEl.textContent = fmtChange(vix.change, vix.changePct, 2);
+      chgEl.className = `badge ${cls}`;
+      rangeEl.textContent = `開 ${fmtNum(vix.open, 2)} / 低 ${fmtNum(vix.low, 2)} / 高 ${fmtNum(vix.high, 2)}`;
+      timeEl.textContent = `${vix.date} ${vix.time}`;
+      statusEl.textContent = vix.isToday ? 'TAIFEX 15秒更新' : `最近交易日 (${vix.date})`;
+      applyStatePill(stateEl, vix.state);
+      levelEl.textContent = vix.value >= 30 ? '高恐慌' : (vix.value >= 20 ? '警戒' : '平靜');
+
+      renderAreaSparkline('vix-chart', vix.series, vix.change >= 0, 32);
+    }
+
+    /* Heatmap */
+    function renderHeatmap(items) {
+      const grid = document.getElementById('heatmapGrid');
+      if (!Array.isArray(items) || items.length === 0) return;
+      const sorted = [...items].sort((a, b) => (b.changePct || 0) - (a.changePct || 0));
+      grid.innerHTML = sorted.map(item => {
+        const pct = item.changePct || 0;
+        let bg = 'linear-gradient(145deg, #27303f, #1a202b)';
+        if (pct >= 3) bg = 'linear-gradient(145deg, #b91c1c, #7f1d1d)';
+        else if (pct >= 1) bg = 'linear-gradient(145deg, #991b1b, #5c1616)';
+        else if (pct > 0) bg = 'linear-gradient(145deg, #692226, #3e1619)';
+        else if (pct <= -3) bg = 'linear-gradient(145deg, #047857, #064e3b)';
+        else if (pct <= -1) bg = 'linear-gradient(145deg, #065f46, #063d2e)';
+        else if (pct < 0) bg = 'linear-gradient(145deg, #134234, #0d2b22)';
+
+        const sign = pct > 0 ? '+' : '';
+        return `
+          <div class="heat-tile" style="background:${bg};cursor:default;">
+            <div class="heat-name">${item.name}</div>
+            <div class="heat-code">${item.code}</div>
+            <div class="heat-pct">${sign}${fmtNum(pct, 2)}%</div>
+            <div class="heat-price">${fmtNum(item.price, 2)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* Tabs & Portfolio Watchlist */
+    function renderTabsBar() {
+      const list = document.getElementById('tabsList');
+      list.innerHTML = tabState.tabs.map(t => `
+        <button class="tab-btn ${t.id === tabState.activeId ? 'active' : ''}" onclick="switchTab('${t.id}')">
+          ${t.name} (${t.items.length})
+        </button>
+      `).join('') + `
+        <button class="tab-btn" onclick="createTab()">+ 新增分頁</button>
+        ${tabState.tabs.length > 1 ? '<button class="tab-btn" onclick="deleteCurrentTab()" style="color:var(--warn);">刪除目前分頁</button>' : ''}
+      `;
+    }
+
+    let tabStockCache = {};
+    let latestTabReqId = 0;
+    let stockSort = { field: null, dir: 'desc' };
+    let etfNavMap = {};
+
+    async function fetch00406aNav() {
+      const box = document.getElementById('etf00406aBox');
+      if (tabState.activeId !== 'tw-00406a') {
+        box.classList.remove('active');
+        return;
+      }
+      box.classList.add('active');
+      try {
+        const res = await fetch('/api/etf00406a');
+        const d = await res.json();
+        if (!d.ok) return;
+
+        etfNavMap = {};
+        if (Array.isArray(d.stocks)) {
+          d.stocks.forEach(s => { etfNavMap[s.symbol] = s; });
+        }
+
+        const ctbc = d.ctbc || {};
+        const diffCls = dirClass(d.diffVsCtbc || 0);
+        const estCls = dirClass(d.estNav - d.baseNav);
+        document.getElementById('etfNavMeta').textContent = `持股基準日 ${d.holdingsDate} ｜ 中信更新 ${ctbc.ok ? (ctbc.date + ' ' + ctbc.time) : '--'}`;
+
+        document.getElementById('etfNavKpis').innerHTML = `
+          <div class="etf-kpi">
+            <div class="etf-kpi-label">基準淨值（前日）</div>
+            <div class="etf-kpi-val">${fmtNum(d.baseNav, 4)}</div>
+            <div class="etf-kpi-sub">發行單位 ${(d.units / 1e8).toFixed(2)} 億</div>
+          </div>
+          <div class="etf-kpi">
+            <div class="etf-kpi-label">試算預估淨值（股＋期＋權推算）</div>
+            <div class="etf-kpi-val ${estCls}">${fmtNum(d.estNav, 4)}</div>
+            <div class="etf-kpi-sub">股 ${d.stockNavImpact >= 0 ? '+' : ''}${fmtNum(d.stockNavImpact, 4)} / 期 ${d.futNavImpact >= 0 ? '+' : ''}${fmtNum(d.futNavImpact, 4)} / 權 ${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)}</div>
+          </div>
+          <div class="etf-kpi">
+            <div class="etf-kpi-label">中信官方即時預估淨值</div>
+            <div class="etf-kpi-val" style="color:var(--accent);">${ctbc.ok ? fmtNum(ctbc.officialNav, 4) : '暫時限流'}</div>
+            <div class="etf-kpi-sub">市價 ${ctbc.marketPrice ? fmtNum(ctbc.marketPrice, 2) : '--'} ｜ 折溢價 ${ctbc.ok ? fmtNum(ctbc.premDiscPct, 2) + '%' : '--'}</div>
+          </div>
+          <div class="etf-kpi">
+            <div class="etf-kpi-label">總試算 vs 中信官方差額</div>
+            <div class="etf-kpi-val ${diffCls}">${d.diffVsCtbc !== null ? ((d.diffVsCtbc >= 0 ? '+' : '') + fmtNum(d.diffVsCtbc, 4)) : '--'}</div>
+            <div class="etf-kpi-sub">含選擇權真實價差、現金與費用</div>
+          </div>
+        `;
+
+        const optHtml = (Array.isArray(d.options) && d.options.length > 0)
+          ? d.options.map(o => `<div>${o.name} (${o.month} ${o.type})：<b class="${dirClass(o.contracts)}">${fmtNum(o.contracts, 0)} 口</b>（權重 ${fmtNum(o.weight, 2)}%）</div>`).join('')
+          : '<div>目前無選擇權部位</div>';
+
+        const stockImpactCls = dirClass(d.stockNavImpact);
+        const futImpactCls = dirClass(d.futNavImpact);
+        const optEstCls = dirClass(d.optEstNavImpact);
+        const optImpCls = dirClass(d.optImpliedByCtbc || 0);
+        document.getElementById('etfNavPositions').innerHTML = `
+          <div class="etf-pos-card">
+            <div style="color:var(--muted);margin-bottom:4px;">📈 成分股部位合計（${(d.stocks || []).length} 檔）</div>
+            <div>總市值：<b style="color:var(--silver);">${fmtNum((d.stockTotalValue || 0) / 1e8, 2)} 億</b>（<b class="${stockImpactCls}">${(d.stockTotalPct || 0) >= 0 ? '+' : ''}${fmtNum(d.stockTotalPct || 0, 2)}%</b>）</div>
+            <div>當日增漲總額：<b class="${stockImpactCls}">${d.stockPnl >= 0 ? '+' : ''}${fmtNum(d.stockPnl / 1e8, 2)} 億元</b></div>
+            <div>對淨值影響：<b class="${stockImpactCls}">${d.stockNavImpact >= 0 ? '+' : ''}${fmtNum(d.stockNavImpact, 4)} 元/股</b></div>
+          </div>
+          <div class="etf-pos-card">
+            <div style="color:var(--muted);margin-bottom:4px;">⚡ 台指期貨部位（${fmtNum(d.futContracts, 0)} 口｜權重 ${fmtNum(d.futWeight, 2)}%）</div>
+            <div>TXF 漲跌：<b class="${futImpactCls}">${d.txfChange >= 0 ? '+' : ''}${fmtNum(d.txfChange, 0)} 點</b>（損益 ${d.futPnl >= 0 ? '+' : ''}${fmtNum(d.futPnl / 1e8, 2)} 億）</div>
+            <div>對淨值影響：<b class="${futImpactCls}">${d.futNavImpact >= 0 ? '+' : ''}${fmtNum(d.futNavImpact, 4)} 元/股</b></div>
+          </div>
+          <div class="etf-pos-card">
+            <div style="color:var(--muted);margin-bottom:4px;">🛡️ 選擇權部位（權利金空單／避險）</div>
+            ${optHtml}
+            <div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.08);">
+              <div>推算影響 (動態Delta≈${fmtNum(d.optEffDelta || 0.55, 2)})：<b class="${optEstCls}">${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)} 元/股</b>（${d.optEstPnl >= 0 ? '+' : ''}${fmtNum(d.optEstPnl / 1e8, 2)} 億）</div>
+              <div>中信反推差值 (官方−股−期)：<b class="${optImpCls}">${d.optImpliedByCtbc !== null ? ((d.optImpliedByCtbc >= 0 ? '+' : '') + fmtNum(d.optImpliedByCtbc, 4) + ' 元/股') : '--'}</b></div>
+            </div>
+          </div>
+        `;
+
+        if (tabStockCache['tw-00406a']) {
+          renderStocks(tabStockCache['tw-00406a']);
+        }
+      } catch {}
+    }
+
+    function toggleStockSort(field) {
+      if (stockSort.field !== field) {
+        stockSort = { field, dir: 'desc' };
+      } else if (stockSort.dir === 'desc') {
+        stockSort.dir = 'asc';
+      } else {
+        stockSort = { field: null, dir: 'desc' };
+      }
+      updateSortHeaders();
+      const tab = getActiveTab();
+      if (tabStockCache[tab.id]) renderStocks(tabStockCache[tab.id]);
+    }
+
+    function resetStockSort() {
+      stockSort = { field: null, dir: 'desc' };
+      updateSortHeaders();
+      const tab = getActiveTab();
+      if (tabStockCache[tab.id]) renderStocks(tabStockCache[tab.id]);
+    }
+
+    function updateSortHeaders() {
+      ['price', 'change', 'changePct'].forEach(f => {
+        const th = document.getElementById(`th-${f}`);
+        if (!th) return;
+        const ind = th.querySelector('.sort-ind');
+        if (stockSort.field === f) {
+          th.classList.add('sort-active');
+          ind.textContent = stockSort.dir === 'desc' ? '▼' : '▲';
+        } else {
+          th.classList.remove('sort-active');
+          ind.textContent = '⇅';
+        }
+      });
+      const thNav = document.getElementById('th-navImpact');
+      if (thNav) {
+        thNav.style.display = (tabState.activeId === 'tw-00406a') ? 'inline-block' : 'none';
+        const ind = thNav.querySelector('.sort-ind');
+        ind.textContent = stockSort.field === 'navImpact' ? (stockSort.dir === 'desc' ? '▼' : '▲') : '⇅';
+      }
+      const navBtn = document.getElementById('sortNavImpactBtn');
+      if (navBtn) {
+        const ind = navBtn.querySelector('.sort-ind');
+        if (stockSort.field === 'navImpact') {
+          navBtn.style.borderColor = 'var(--gold)';
+          navBtn.style.color = 'var(--gold)';
+          ind.textContent = stockSort.dir === 'desc' ? '▼' : '▲';
+        } else {
+          navBtn.style.borderColor = '';
+          navBtn.style.color = '';
+          ind.textContent = '⇅';
+        }
+      }
+      const btn = document.getElementById('resetSortBtn');
+      if (btn) btn.style.display = stockSort.field ? 'inline-flex' : 'none';
+    }
+
+    function switchTab(id) {
+      tabState.activeId = id;
+      saveTabs();
+      renderTabsBar();
+      updateSortHeaders();
+      resetCountdown();
+      if (tabStockCache[id]) {
+        renderStocks(tabStockCache[id]);
+      } else {
+        document.getElementById('stockTableBody').innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:20px;">載入分頁報價中...</td></tr>';
+      }
+      fetchWatchlistOnly();
+      fetch00406aNav();
+    }
+
+    function createTab() {
+      const name = prompt('請輸入新分頁名稱（例如：AI 概念股、高股息）：');
+      if (!name || !name.trim()) return;
+      const id = 'tab-' + Date.now();
+      tabState.tabs.push({ id, name: name.trim(), items: [] });
+      tabState.activeId = id;
+      saveTabs();
+      renderTabsBar();
+      fetchAll();
+    }
+
+    function deleteCurrentTab() {
+      if (tabState.tabs.length <= 1) return;
+      const cur = getActiveTab();
+      if (!confirm(`確定要刪除「${cur.name}」分頁嗎？`)) return;
+      tabState.tabs = tabState.tabs.filter(t => t.id !== cur.id);
+      tabState.activeId = tabState.tabs[0].id;
+      saveTabs();
+      renderTabsBar();
+      fetchAll();
+    }
+
+    function updateHolding(sym, field, val) {
+      const tab = getActiveTab();
+      const item = tab.items.find(i => i.symbol === sym);
+      if (!item) return;
+      item[field] = Math.max(0, parseFloat(val) || 0);
+      saveTabs();
+      renderStocks(latestStocksData);
+    }
+
+    function renderStocks(stocks) {
+      latestStocksData = stocks || [];
+      const tab = getActiveTab();
+      const tbody = document.getElementById('stockTableBody');
+      const pnlEl = document.getElementById('pnlSummary');
+
+      if (!stocks || stocks.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:24px;">此分頁尚無追蹤股票，請在上方輸入代號加入。</td></tr>';
+        pnlEl.textContent = '分頁損益：--';
+        return;
+      }
+
+      let totalPnl = 0;
+      let totalCost = 0;
+
+      let displayStocks = [...stocks];
+      if (stockSort.field) {
+        const f = stockSort.field;
+        const mult = stockSort.dir === 'desc' ? -1 : 1;
+        displayStocks.sort((a, b) => {
+          if (!a.ok && !b.ok) return 0;
+          if (!a.ok) return 1;
+          if (!b.ok) return -1;
+          const va = f === 'navImpact' ? Number(etfNavMap[a.symbol]?.navImpact ?? 0) : Number(a[f] ?? 0);
+          const vb = f === 'navImpact' ? Number(etfNavMap[b.symbol]?.navImpact ?? 0) : Number(b[f] ?? 0);
+          return (va - vb) * mult;
+        });
+      }
+
+      tbody.innerHTML = displayStocks.map(s => {
+        if (!s.ok) {
+          return `
+            <tr draggable="true" data-sym="${s.input}">
+              <td><div class="stock-sym">⠿ ${s.input}</div><div class="stock-name" style="color:var(--warn);">查無此代號</div></td>
+              <td colspan="9" style="color:var(--muted);">請確認代號（台股如 2330.TW / 6547.TWO；美股如 NVDA）</td>
+              <td class="num"><button class="btn-remove" onclick="event.stopPropagation();removeSymbol('${s.input}')">移除</button></td>
+            </tr>
+          `;
+        }
+        const cls = dirClass(s.change);
+        const dec = s.price < 10 ? 3 : 2;
+        const stateCls = (s.state === '盤中') ? 'state-live' : ((s.state === '盤前試撮' || s.state === '收盤試撮' || s.state === '盤前') ? 'state-pre' : ((s.state === '盤後' || s.state === '盤後收') ? 'state-night' : (s.state === '24H' ? 'state-24h' : 'state-closed')));
+        const holding = tab.items.find(i => i.symbol === s.symbol || i.symbol === s.input) || { shares: 0, cost: 0 };
+        const navInfo = (tab.id === 'tw-00406a') ? etfNavMap[s.symbol] : null;
+        const navSpan = navInfo
+          ? `｜<span class="${dirClass(navInfo.navImpact)}" style="font-weight:700;">淨值${navInfo.navImpact > 0 ? '+' : ''}${fmtNum(navInfo.navImpact, 4)}｜${fmtPnlCompact(navInfo.pnl)}</span>`
+          : '';
+        const weightBadge = (holding.weight !== undefined && holding.weight !== null)
+          ? `<span style="font-size:0.68rem;color:var(--gold);margin-left:4px;">(${fmtNum(holding.weight, 2)}%${navSpan})</span>`
+          : '';
+
+        let pnlHtml = '<span style="color:var(--muted);">--</span>';
+        if (holding.shares > 0 && holding.cost > 0) {
+          const pnl = (s.price - holding.cost) * holding.shares;
+          const pct = ((s.price - holding.cost) / holding.cost) * 100;
+          totalPnl += pnl;
+          totalCost += holding.cost * holding.shares;
+          const pCls = dirClass(pnl);
+          const sign = pnl > 0 ? '+' : '';
+          pnlHtml = `<span class="${pCls}" style="font-weight:700;">${sign}${fmtNum(pnl, 0)}</span> <span style="font-size:0.72rem;" class="${pCls}">(${sign}${fmtNum(pct, 2)}%)</span>`;
+        }
+
+        const oldPrice = prevPrices[`stock:${s.symbol}`];
+        let flashCls = '';
+        if (oldPrice !== undefined && oldPrice !== s.price) {
+          flashCls = s.price > oldPrice ? 'flash-up' : 'flash-down';
+        }
+        prevPrices[`stock:${s.symbol}`] = s.price;
+
+        const isTwStock = (s.symbol || '').endsWith('.TW') || (s.symbol || '').endsWith('.TWO');
+        const isLimitUp = isTwStock && (s.isLimitUp === true || s.changePct >= 9.5);
+        const isLimitDown = isTwStock && (s.isLimitDown === true || s.changePct <= -9.5);
+        const limitCls = isLimitUp ? 'limit-up' : (isLimitDown ? 'limit-down' : '');
+        const limitTag = isLimitUp ? ' 漲停' : (isLimitDown ? ' 跌停' : '');
+
+        return `
+          <tr draggable="true" data-sym="${s.symbol}" onclick="openChart('${s.symbol}', '${s.symbol} ${s.name}')">
+            <td>
+              <div class="stock-sym"><span style="color:var(--muted);font-size:0.78rem;">⠿</span> ${s.symbol}${weightBadge}</div>
+              <div class="stock-name" title="${s.name}">${s.name}</div>
+            </td>
+            <td><span class="state-pill ${stateCls}">${s.state || '--'}</span></td>
+            <td class="num ${cls} ${flashCls}" style="font-weight:800;font-size:0.98rem;">${fmtNum(s.price, dec)} <span style="font-size:0.68rem;color:var(--muted);font-weight:400;">${s.currency || ''}</span></td>
+            <td class="num ${cls}">${s.change > 0 ? '+' : ''}${fmtNum(s.change, dec)}</td>
+            <td class="num"><span class="badge ${cls} ${limitCls}">${s.changePct > 0 ? '+' : ''}${fmtNum(s.changePct, 2)}%${limitTag}</span></td>
+            <td class="num" style="color:var(--silver);">${fmtVol(s.volume, s.volUnit)}</td>
+            <td class="num" onclick="event.stopPropagation()">
+              <input type="number" class="mini-input" min="0" step="1" value="${holding.shares || ''}" placeholder="0" onchange="updateHolding('${s.symbol}', 'shares', this.value)" />
+            </td>
+            <td class="num" onclick="event.stopPropagation()">
+              <input type="number" class="mini-input" min="0" step="0.1" value="${holding.cost || ''}" placeholder="0" onchange="updateHolding('${s.symbol}', 'cost', this.value)" />
+            </td>
+            <td class="num">${pnlHtml}</td>
+            <td class="num" style="color:var(--muted);font-size:0.78rem;">${(s.marketTime || '').slice(5, 19)}</td>
+            <td class="num" onclick="event.stopPropagation()"><button class="btn-remove" onclick="removeSymbol('${s.symbol}')">移除</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      if (totalCost > 0) {
+        const totalPct = (totalPnl / totalCost) * 100;
+        const sign = totalPnl > 0 ? '+' : '';
+        const cls = dirClass(totalPnl);
+        pnlEl.innerHTML = `分頁未實現損益：<span class="${cls}">${sign}${fmtNum(totalPnl, 0)} (${sign}${fmtNum(totalPct, 2)}%)</span>`;
+      } else {
+        pnlEl.innerHTML = '分頁損益：<span style="color:var(--muted);">輸入持股與成本即可試算</span>';
+      }
+
+      initRowDrag();
+    }
+
+    function initRowDrag() {
+      const tbody = document.getElementById('stockTableBody');
+      const tab = getActiveTab();
+      tbody.querySelectorAll('tr').forEach(row => {
+        row.addEventListener('dragstart', () => { draggedRowSym = row.dataset.sym; row.classList.add('dragging'); });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('dragging');
+          tbody.querySelectorAll('tr').forEach(r => r.classList.remove('drag-over'));
+          draggedRowSym = null;
+        });
+        row.addEventListener('dragover', e => {
+          e.preventDefault();
+          if (draggedRowSym && row.dataset.sym !== draggedRowSym) row.classList.add('drag-over');
+        });
+        row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+        row.addEventListener('drop', e => {
+          e.preventDefault();
+          row.classList.remove('drag-over');
+          const targetSym = row.dataset.sym;
+          if (!draggedRowSym || !targetSym || draggedRowSym === targetSym) return;
+          const fromIdx = tab.items.findIndex(i => i.symbol === draggedRowSym);
+          const toIdx = tab.items.findIndex(i => i.symbol === targetSym);
+          if (fromIdx === -1 || toIdx === -1) return;
+          const [moved] = tab.items.splice(fromIdx, 1);
+          tab.items.splice(toIdx, 0, moved);
+          saveTabs();
+          fetchAll();
+        });
+      });
+    }
+
+    /* Interactive Chart Modal */
+    function openChart(symbol, title) {
+      if (isDraggingCard) return;
+      currentChartSym = symbol;
+      currentChartRange = '1d';
+      document.getElementById('modalTitle').textContent = `${title} (${symbol})`;
+      document.querySelectorAll('#rangeBtns .range-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+      document.getElementById('chartModal').classList.add('open');
+      loadModalChart();
+    }
+
+    function closeChart() {
+      document.getElementById('chartModal').classList.remove('open');
+    }
+
+    function changeChartRange(range, btn) {
+      currentChartRange = range;
+      document.querySelectorAll('#rangeBtns .range-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      loadModalChart();
+    }
+
+    async function loadModalChart() {
+      const svg = document.getElementById('modalChartSvg');
+      const tip = document.getElementById('chartTooltip');
+      tip.textContent = '載入走勢圖中...';
+      svg.innerHTML = '';
+      try {
+        const res = await fetch(`/api/chart?symbol=${encodeURIComponent(currentChartSym)}&range=${currentChartRange}`);
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.series) || data.series.length < 2) {
+          tip.textContent = '目前無法取得此區間走勢資料';
+          return;
+        }
+        const series = data.series;
+        const w = 760, h = 280;
+        const padL = 68, padR = 14, padT = 16, padB = 28;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+        const vals = series.map(p => p.value);
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+        const span = (max - min) || 1;
+        const dec = max < 10 ? 3 : (max < 200 ? 2 : 2);
+
+        const pts = series.map((p, i) => {
+          const x = padL + (i / (series.length - 1)) * plotW;
+          const y = padT + plotH - ((p.value - min) / span) * plotH;
+          return { x, y, val: p.value, time: p.time || '' };
+        });
+
+        const lineStr = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        const areaStr = `${pts[0].x.toFixed(1)},${padT + plotH} ${lineStr} ${pts[pts.length - 1].x.toFixed(1)},${padT + plotH}`;
+        const isUp = vals[vals.length - 1] >= vals[0];
+        const color = isUp ? '#f43f5e' : '#10b981';
+
+        // Y-axis gridlines & labels (5 levels)
+        let yGridHtml = '';
+        for (let i = 0; i <= 4; i++) {
+          const ratio = i / 4;
+          const y = padT + plotH - ratio * plotH;
+          const valLabel = fmtNum(min + ratio * span, dec);
+          yGridHtml += `
+            <line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3" />
+            <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="11" font-family="Cascadia Mono, Consolas, monospace">${valLabel}</text>
+          `;
+        }
+
+        // X-axis gridlines & time labels (up to 5 ticks)
+        let xGridHtml = '';
+        const xTicks = Math.min(5, pts.length);
+        for (let i = 0; i < xTicks; i++) {
+          const idx = Math.round((i / (xTicks - 1)) * (pts.length - 1));
+          const pt = pts[idx];
+          const anchor = i === 0 ? 'start' : (i === xTicks - 1 ? 'end' : 'middle');
+          const tLabel = (pt.time || '').slice(0, 16);
+          xGridHtml += `
+            <line x1="${pt.x.toFixed(1)}" y1="${padT}" x2="${pt.x.toFixed(1)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
+            <text x="${pt.x.toFixed(1)}" y="${h - 8}" text-anchor="${anchor}" fill="#8a97aa" font-size="10.5" font-family="Cascadia Mono, Consolas, monospace">${tLabel}</text>
+          `;
+        }
+
+        tip.textContent = `最新：${fmtNum(vals[vals.length - 1], dec)} ｜ 區間低：${fmtNum(min, dec)} ｜ 區間高：${fmtNum(max, dec)}`;
+
+        svg.innerHTML = `
+          <defs>
+            <linearGradient id="modalGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${color}" stop-opacity="0.35" />
+              <stop offset="100%" stop-color="${color}" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          ${yGridHtml}
+          ${xGridHtml}
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.16)" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.16)" />
+          <polygon fill="url(#modalGrad)" points="${areaStr}" />
+          <polyline fill="none" stroke="${color}" stroke-width="2.4" points="${lineStr}" />
+          <line id="crosshairX" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="rgba(226,194,117,0.55)" stroke-dasharray="4 4" visibility="hidden" />
+          <circle id="crosshairDot" cx="0" cy="0" r="4.5" fill="${color}" stroke="#fff" stroke-width="1.5" visibility="hidden" />
+        `;
+
+        svg.onmousemove = e => {
+          const rect = svg.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width) * w;
+          let nearest = pts[0];
+          let bestDist = Infinity;
+          for (const p of pts) {
+            const d = Math.abs(p.x - relX);
+            if (d < bestDist) { bestDist = d; nearest = p; }
+          }
+          const line = document.getElementById('crosshairX');
+          const dot = document.getElementById('crosshairDot');
+          if (line && dot) {
+            line.setAttribute('x1', nearest.x); line.setAttribute('x2', nearest.x); line.setAttribute('visibility', 'visible');
+            dot.setAttribute('cx', nearest.x); dot.setAttribute('cy', nearest.y); dot.setAttribute('visibility', 'visible');
+          }
+          tip.textContent = `時間：${nearest.time} ｜ 價位：${fmtNum(nearest.val, dec)} （低 ${fmtNum(min, dec)} / 高 ${fmtNum(max, dec)}）`;
+        };
+      } catch {
+        tip.textContent = '載入圖表失敗';
+      }
+    }
+
+    /* Main Fetch */
+    async function fetchWatchlistOnly() {
+      const tab = getActiveTab();
+      const requestedTabId = tab.id;
+      const reqId = ++latestTabReqId;
+      const syms = encodeURIComponent(tab.items.map(i => i.symbol).join(','));
+      try {
+        const res = await fetch(`/api/quotes?symbols=${syms}`);
+        const data = await res.json();
+        tabStockCache[requestedTabId] = data.stocks || [];
+        if (requestedTabId === tabState.activeId && reqId === latestTabReqId) {
+          renderStocks(tabStockCache[requestedTabId]);
+        }
+        if (tabState.activeId === 'tw-00406a') fetch00406aNav();
+      } catch {}
+    }
+
+    async function fetchAll() {
+      const btn = document.getElementById('refreshBtn');
+      btn.disabled = true;
+      btn.textContent = '更新中...';
+      const tab = getActiveTab();
+      const requestedTabId = tab.id;
+      const reqId = ++latestTabReqId;
+      try {
+        const syms = encodeURIComponent(tab.items.map(i => i.symbol).join(','));
+        const res = await fetch(`/api/market?symbols=${syms}`);
+        const data = await res.json();
+
+        document.getElementById('lastUpdated').textContent = data.updatedAt;
+        updateMacroCard('taiex', data.taiex, 2, '', 44);
+        if (data.taiex && data.taiex.ok) {
+          document.getElementById('taiex-vol').textContent = `成交額 ${fmtTurnover(data.taiex.volume)}`;
+          document.getElementById('taiex-est').textContent = `預估量 ${fmtTurnover(data.taiex.estVolume)}`;
+        }
+        updateMacroCard('otc', data.otc, 2, '', 32);
+        if (data.otc && data.otc.ok) {
+          document.getElementById('otc-vol').textContent = `成交額 ${fmtTurnover(data.otc.volume)}`;
+          document.getElementById('otc-est').textContent = `預估量 ${fmtTurnover(data.otc.estVolume)}`;
+        }
+
+        if (data.txf && data.txf.ok) {
+          document.getElementById('txf-session').textContent = `TAIFEX ${data.txf.session || ''}`;
+          document.getElementById('txf-code').textContent = data.txf.symbol || 'TXF';
+          const basisEl = document.getElementById('txf-basis');
+          if (data.taiex && data.taiex.ok) {
+            const basis = data.txf.price - data.taiex.price;
+            const label = basis >= 0 ? '正價差' : '逆價差';
+            const sign = basis > 0 ? '+' : '';
+            basisEl.textContent = `${label} ${sign}${fmtNum(basis, 2)} 點`;
+            basisEl.className = dirClass(basis);
+          } else {
+            basisEl.textContent = '--';
+          }
+        }
+        updateMacroCard('txf', data.txf, 0, '', 44);
+        updateVixCard(data.vix);
+        updateMacroCard('usd', data.usdtwd, 3, '', 32);
+        updateMacroCard('nq', data.nq, 2, '', 44);
+        updateMacroCard('n225', data.nikkei, 2, '', 32);
+        updateMacroCard('ks11', data.kospi, 2, '', 32);
+        updateMacroCard('sox', data.sox, 2, '', 32);
+        updateMacroCard('dxy', data.dxy, 3, '', 32);
+        updateMacroCard('tnx', data.tnx, 3, '%', 32);
+        updateMacroCard('brent', data.brent, 2, '', 32);
+        updateMacroCard('btc', data.btc, 2, '', 32);
+        updateMacroCard('usvix', data.usvix, 2, '', 32);
+        renderHeatmap(data.heatmap);
+        tabStockCache[requestedTabId] = data.stocks || [];
+        if (requestedTabId === tabState.activeId && reqId === latestTabReqId) {
+          renderStocks(tabStockCache[requestedTabId]);
+        }
+        if (tabState.activeId === 'tw-00406a') fetch00406aNav();
+      } catch (err) {
+        document.getElementById('lastUpdated').textContent = '連線失敗（請確認本機伺服器執行中）';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '立即更新';
+        resetCountdown();
+      }
+    }
+
+    async function addSymbol() {
+      const input = document.getElementById('symbolInput');
+      const errEl = document.getElementById('addError');
+      errEl.textContent = '';
+      const raw = input.value.trim().toUpperCase();
+      if (!raw) return;
+
+      const tab = getActiveTab();
+      if (tab.items.some(i => i.symbol === raw)) {
+        errEl.textContent = `${raw} 已在此分頁中。`;
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/quote?symbol=${encodeURIComponent(raw)}`);
+        const q = await res.json();
+        if (!q.ok) {
+          errEl.textContent = `找不到「${raw}」，請確認代號是否正確（例如 2330.TW、6547.TWO、NVDA）。`;
+          return;
+        }
+        if (!tab.items.some(i => i.symbol === q.symbol)) {
+          tab.items.push({ symbol: q.symbol, shares: 0, cost: 0 });
+          saveTabs();
+          renderTabsBar();
+        }
+        input.value = '';
+        await fetchWatchlistOnly();
+      } catch {
+        errEl.textContent = '查詢失敗，請確認伺服器狀態。';
+      }
+    }
+
+    function quickAdd(sym) {
+      const tab = getActiveTab();
+      if (!tab.items.some(i => i.symbol === sym)) {
+        tab.items.push({ symbol: sym, shares: 0, cost: 0 });
+        saveTabs();
+        renderTabsBar();
+        fetchWatchlistOnly();
+      }
+    }
+
+    function removeSymbol(sym) {
+      const tab = getActiveTab();
+      tab.items = tab.items.filter(i => i.symbol !== sym);
+      saveTabs();
+      renderTabsBar();
+      fetchWatchlistOnly();
+      fetch00406aNav();
+    }
+
+    function resetCountdown() {
+      countdownSec = parseInt(document.getElementById('refreshInterval').value, 10);
+      updateCountdownLabel();
+    }
+
+    function updateCountdownLabel() {
+      const sec = parseInt(document.getElementById('refreshInterval').value, 10);
+      document.getElementById('countdown').textContent = sec > 0 ? `${countdownSec}s` : '手動';
+    }
+
+    document.getElementById('refreshInterval').addEventListener('change', resetCountdown);
+
+    setInterval(() => {
+      updateGlobalClocks();
+      const sec = parseInt(document.getElementById('refreshInterval').value, 10);
+      if (sec <= 0) return;
+      countdownSec -= 1;
+      if (countdownSec <= 0) fetchAll();
+      else updateCountdownLabel();
+    }, 1000);
+
+    let latestBriefing = null;
+    let activeNewsCat = 'all';
+
+    function classifyNewsTitle(title) {
+      const tags = [];
+      if (/大漲|創高|降息|優於預期|買超|強彈|利多|擴產|回升|飆|看旺|激勵/.test(title)) {
+        tags.push('<span class="tag-bull">利多</span>');
+      }
+      if (/大跌|重挫|跌掉|升息|通膨|關稅|制裁|賣超|警示|承壓|利空|崩|疲軟|緊縮|裁員/.test(title)) {
+        tags.push('<span class="tag-bear">利空</span>');
+      }
+      if (/Fed|聯準會|CPI|PCE|非農|GDP|G20|央行|利率|美債|殖利率|關稅|貿易|川習|總經/.test(title)) {
+        tags.push('<span class="tag-macro">總經</span>');
+      }
+      return tags.join(' ');
+    }
+
+    function switchNewsCat(cat, btn) {
+      activeNewsCat = cat;
+      document.querySelectorAll('#newsCatTabs .tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderNewsList();
+    }
+
+    function renderNewsList() {
+      const container = document.getElementById('newsList');
+      if (!latestBriefing || !latestBriefing.news) return;
+      const n = latestBriefing.news;
+      let items = [];
+      if (activeNewsCat === 'all') {
+        const seen = new Set();
+        ['us_stock', 'wd_macro', 'tw_stock'].forEach(c => {
+          (Array.isArray(n[c]) ? n[c] : []).forEach(it => {
+            if (!seen.has(it.id)) { seen.add(it.id); items.push(it); }
+          });
+        });
+      } else {
+        items = Array.isArray(n[activeNewsCat]) ? n[activeNewsCat] : [];
+      }
+
+      if (items.length === 0) {
+        container.innerHTML = '<div style="color:var(--muted);font-size:0.84rem;padding:16px;text-align:center;">暫無新聞資料</div>';
+        return;
+      }
+
+      const catNames = { us_stock: '美股', wd_macro: '總經', tw_stock: '台股' };
+      container.innerHTML = items.map(it => `
+        <a class="news-item" href="${it.url}" target="_blank" rel="noopener noreferrer">
+          <div>
+            <div class="news-title">${it.title}</div>
+            <div class="news-meta">
+              <span>${catNames[it.category] || '財經'}</span>
+              <span>${it.time || ''}</span>
+              ${classifyNewsTitle(it.title)}
+            </div>
+          </div>
+          <span style="color:var(--accent);font-size:0.8rem;flex-shrink:0;">↗</span>
+        </a>
+      `).join('');
+    }
+
+    async function fetchBriefing() {
+      try {
+        const res = await fetch('/api/briefing');
+        const data = await res.json();
+        latestBriefing = data;
+
+        const usList = [
+          { key: 'dji', label: '道瓊工業' },
+          { key: 'gspc', label: '標普 500' },
+          { key: 'ixic', label: '那斯達克' },
+          { key: 'sox', label: '費城半導體' },
+          { key: 'tsm', label: '台積電 ADR' }
+        ];
+        document.getElementById('usMiniGrid').innerHTML = usList.map(u => {
+          const q = data.us && data.us[u.key];
+          if (!q || !q.ok) return `<div class="us-mini-pill"><div class="us-mini-name">${u.label}</div><div class="us-mini-val">--</div></div>`;
+          const cls = dirClass(q.change);
+          const sign = q.changePct > 0 ? '+' : '';
+          return `
+            <div class="us-mini-pill" onclick="openChart('${q.symbol}', '${u.label}')">
+              <div class="us-mini-name">${u.label}</div>
+              <div class="us-mini-val ${cls}">${fmtNum(q.price, 2)}</div>
+              <div class="us-mini-pct ${cls}">${sign}${fmtNum(q.changePct, 2)}%</div>
+            </div>
+          `;
+        }).join('');
+
+        if (data.outlook) {
+          const stEl = document.getElementById('outlookStance');
+          stEl.textContent = data.outlook.stance;
+          stEl.className = `outlook-stance badge ${data.outlook.tone === 'up' ? 'is-up' : (data.outlook.tone === 'down' ? 'is-down' : 'is-flat')}`;
+          const reasons = Array.isArray(data.outlook.reasons) ? data.outlook.reasons : [];
+          document.getElementById('outlookReasons').innerHTML = reasons.length > 0
+            ? reasons.map(r => `<li>${r}</li>`).join('')
+            : '<li>目前盤勢訊號中性，留意開盤量能變化。</li>';
+        }
+        renderNewsList();
+      } catch {}
+    }
+
+    async function syncDailyConstituents() {
+      try {
+        const res = await fetch('/api/constituents');
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.etf00406a) || data.etf00406a.length === 0) return;
+
+        const tab00406a = tabState.tabs.find(t => t.id === 'tw-00406a');
+        if (!tab00406a) return;
+
+        const existingMap = new Map(tab00406a.items.map(i => [i.symbol, i]));
+        tab00406a.items = data.etf00406a.map(entry => {
+          const prev = existingMap.get(entry.symbol) || { shares: 0, cost: 0 };
+          return {
+            symbol: entry.symbol,
+            shares: prev.shares || 0,
+            cost: prev.cost || 0,
+            weight: entry.weight
+          };
+        });
+        tabState.constituentsSyncedDate = data.date;
+        saveTabs();
+        renderTabsBar();
+        if (tabState.activeId === 'tw-00406a') {
+          fetchWatchlistOnly();
+        }
+      } catch {}
+    }
+
+    applySavedCardLayout();
+    initCardDrag();
+    renderTabsBar();
+    updateSortHeaders();
+    updateGlobalClocks();
+    fetchAll();
+    fetchBriefing();
+    syncDailyConstituents();
+  </script>
+</body>
+</html>

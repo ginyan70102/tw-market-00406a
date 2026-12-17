@@ -1,0 +1,17 @@
+{
+  "name": "PRO MARKET TERMINAL — 即時金融市場監控終端",
+  "short_name": "市場監控",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0d12",
+  "theme_color": "#11151d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

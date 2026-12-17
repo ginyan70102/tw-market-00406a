@@ -1,0 +1,12 @@
+{
+  "name": "pro-market-terminal",
+  "version": "1.0.0",
+  "description": "Real-time Taiwan & Global Market Terminal (PWA)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
