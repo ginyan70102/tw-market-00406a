@@ -813,9 +813,9 @@ async function fetchChartHistory(symbol, range = '1d', tf = '') {
     '15m': ['15m', '1mo'],
     '30m': ['30m', '1mo'],
     '60m': ['60m', '3mo'],
-    '1d':  ['1d',  '2y'],
-    '1wk': ['1wk', '5y'],
-    '1mo': ['1mo', '10y'],
+    '1d':  ['1d',  '5y'],
+    '1wk': ['1wk', 'max'],
+    '1mo': ['1mo', 'max'],
   };
   let interval, reqRange;
   if (tf && tfMap[tf]) {
@@ -852,7 +852,7 @@ async function fetchChartHistory(symbol, range = '1d', tf = '') {
       });
       series.push({ time: tLabel, value: Number(cVal.toFixed(4)) });
     }
-    const sliced = candles.length > 500 ? candles.slice(-500) : candles;
+    const sliced = candles.length > 2000 ? candles.slice(-2000) : candles;
     return { ok: sliced.length > 0, symbol, range: reqRange, tf, series, candles: sliced };
   } catch {
     return { ok: false, error: `無法取得 ${symbol} 圖表資料` };
