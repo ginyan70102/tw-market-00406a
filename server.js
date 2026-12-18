@@ -619,9 +619,11 @@ async function getMarketParallel(stockSymbols) {
   };
 
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const twNowCheck = getTwDateParts();
+  const isPreOpen = twNowCheck.isWeekday && twNowCheck.twNow >= 830 && twNowCheck.twNow < 900;
   const twSymbols = stockSymbols.filter(s => /^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
   const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
-  const fbPromise = wgMap ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, true);
+  const fbPromise = (wgMap && !isPreOpen) ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, !wgMap);
 
   const yahooMacroEntries = await Promise.all(
     Object.entries(macroSpecs).map(async ([k, sym]) => {
@@ -710,10 +712,11 @@ async function getMarketParallel(stockSymbols) {
       const code = m[1];
       const sfx = m[3] || 'TW';
       const nm = twNames.get(code) || code;
-      let parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      let parsed = (isPreOpen && fbMaps.twseMap.get(code)) ? parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym) : null;
+      if (!parsed && wgMap) parsed = parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm);
       if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym);
       if (!parsed) parsed = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, sym);
-      return resolveFreshQuote(`STK:${sym}`, parsed, true, false) || { ok: false, symbol: sym, input: sym };
+      return resolveFreshQuote(`STK:${sym}`, parsed, !isPreOpen, false) || { ok: false, symbol: sym, input: sym };
     }
     return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
   });
@@ -731,10 +734,12 @@ async function getMarketParallel(stockSymbols) {
 async function getWatchlistOnly(stockSymbols) {
   if (!stockSymbols.length) return [];
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
+  const twNowCheck = getTwDateParts();
+  const isPreOpen = twNowCheck.isWeekday && twNowCheck.twNow >= 830 && twNowCheck.twNow < 900;
   const twSymbols = stockSymbols.filter(s => /^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
   const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
   const [fbMaps, usEntries] = await Promise.all([
-    wgMap ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, false),
+    (wgMap && !isPreOpen) ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, false),
     Promise.all(
       usStocks.map(async sym => {
         try {
@@ -754,10 +759,11 @@ async function getWatchlistOnly(stockSymbols) {
       const code = m[1];
       const sfx = m[3] || 'TW';
       const nm = twNames.get(code) || code;
-      let parsed = wgMap ? parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm) : null;
+      let parsed = (isPreOpen && fbMaps.twseMap.get(code)) ? parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym) : null;
+      if (!parsed && wgMap) parsed = parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm);
       if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym);
       if (!parsed) parsed = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, sym);
-      return resolveFreshQuote(`STK:${sym}`, parsed, true, false) || { ok: false, symbol: sym, input: sym };
+      return resolveFreshQuote(`STK:${sym}`, parsed, !isPreOpen, false) || { ok: false, symbol: sym, input: sym };
     }
     return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
   });
@@ -866,9 +872,22 @@ async function getMarketBriefing() {
     if (us.ixic.changePct >= 0.5) score += 1;
     else if (us.ixic.changePct <= -0.5) score -= 1;
   }
-  if (us.vix.ok && us.vix.price >= 25) {
-    score -= 1;
-    reasons.push(`CBOE VIX 處於 ${us.vix.price} 偏高水位，市場避險情緒較濃`);
+  if (us.vix.ok) {
+    const vp = us.vix.price;
+    const vc = us.vix.changePct;
+    const vSign = vc > 0 ? '+' : '';
+    if (vp >= 25) {
+      score -= 1;
+      reasons.push(`CBOE VIX 為 ${vp} (${vSign}${vc}%)，處於偏高警戒水位，市場避險情緒較濃`);
+    } else if (vc <= -5) {
+      score += 1;
+      reasons.push(`CBOE VIX 大幅回落至 ${vp} (${vc}%)，市場恐慌情緒明顯降溫`);
+    } else {
+      reasons.push(`CBOE VIX 為 ${vp} (${vSign}${vc}%)，波動情緒穩定`);
+    }
+  }
+  if (vixCache && vixCache.ok) {
+    reasons.push(`台指 VIX 參考值 ${vixCache.value} (${vixCache.date})`);
   }
   if (us.tnx.ok && us.tnx.changePct >= 1.5) {
     score -= 1;
