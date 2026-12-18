@@ -619,15 +619,33 @@
       font-size: 0.76rem;
     }
     .section-toggle-btn {
-      padding: 3px 9px;
-      font-size: 0.74rem;
-      color: var(--silver);
-      border-radius: 6px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.14);
+      padding: 5px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #7dd3fc;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.42);
       cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      transition: all 0.15s ease;
     }
-    .section-toggle-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .section-toggle-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+    .section-toggle-btn.is-collapsed {
+      color: #fef08a;
+      background: linear-gradient(145deg, rgba(226, 194, 117, 0.28), rgba(217, 119, 6, 0.22));
+      border-color: rgba(251, 191, 36, 0.75);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.22);
+    }
+    .section-toggle-btn.is-collapsed:hover {
+      background: linear-gradient(145deg, rgba(226, 194, 117, 0.38), rgba(217, 119, 6, 0.32));
+      border-color: #fbbf24;
+      color: #fff;
+    }
     .section-collapsed { display: none !important; }
     .section-title.clickable-sec { cursor: pointer; user-select: none; }
     .section-title.clickable-sec:hover { color: #fff; }
@@ -2197,11 +2215,18 @@
         const isCol = !!collapsedSections[id];
         if (isCol) collapsedCount++;
         if (sec) sec.classList.toggle('section-collapsed', isCol);
-        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+        if (btn) {
+          btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+          btn.classList.toggle('is-collapsed', isCol);
+        }
       });
       const allBtn = document.getElementById('toggleAllSecBtn');
       if (allBtn) {
-        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+        const showExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+        allBtn.textContent = showExpandAll ? '▸ 全部展開' : '▾ 全部收合';
+        allBtn.style.color = showExpandAll ? '#fef08a' : '#7dd3fc';
+        allBtn.style.borderColor = showExpandAll ? 'rgba(251, 191, 36, 0.75)' : 'rgba(56, 189, 248, 0.45)';
+        allBtn.style.background = showExpandAll ? 'rgba(245, 158, 11, 0.22)' : 'rgba(56, 189, 248, 0.12)';
       }
     }
 
@@ -2244,11 +2269,18 @@
         const isCol = !!collapsedSections[id];
         if (isCol) collapsedCount++;
         if (sec) sec.classList.toggle('section-collapsed', isCol);
-        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+        if (btn) {
+          btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+          btn.classList.toggle('is-collapsed', isCol);
+        }
       });
       const allBtn = document.getElementById('toggleAllSecBtn');
       if (allBtn) {
-        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+        const showExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+        allBtn.textContent = showExpandAll ? '▸ 全部展開' : '▾ 全部收合';
+        allBtn.style.color = showExpandAll ? '#fef08a' : '#7dd3fc';
+        allBtn.style.borderColor = showExpandAll ? 'rgba(251, 191, 36, 0.75)' : 'rgba(56, 189, 248, 0.45)';
+        allBtn.style.background = showExpandAll ? 'rgba(245, 158, 11, 0.22)' : 'rgba(56, 189, 248, 0.12)';
       }
     }
 
@@ -2436,11 +2468,18 @@
         const isCol = !!collapsedSections[id];
         if (isCol) collapsedCount++;
         if (sec) sec.classList.toggle('section-collapsed', isCol);
-        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+        if (btn) {
+          btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+          btn.classList.toggle('is-collapsed', isCol);
+        }
       });
       const allBtn = document.getElementById('toggleAllSecBtn');
       if (allBtn) {
-        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+        const showExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+        allBtn.textContent = showExpandAll ? '▸ 全部展開' : '▾ 全部收合';
+        allBtn.style.color = showExpandAll ? '#fef08a' : '#7dd3fc';
+        allBtn.style.borderColor = showExpandAll ? 'rgba(251, 191, 36, 0.75)' : 'rgba(56, 189, 248, 0.45)';
+        allBtn.style.background = showExpandAll ? 'rgba(245, 158, 11, 0.22)' : 'rgba(56, 189, 248, 0.12)';
       }
     }
 
@@ -3533,11 +3572,18 @@
         const isCol = !!collapsedSections[id];
         if (isCol) collapsedCount++;
         if (sec) sec.classList.toggle('section-collapsed', isCol);
-        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+        if (btn) {
+          btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+          btn.classList.toggle('is-collapsed', isCol);
+        }
       });
       const allBtn = document.getElementById('toggleAllSecBtn');
       if (allBtn) {
-        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+        const showExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+        allBtn.textContent = showExpandAll ? '▸ 全部展開' : '▾ 全部收合';
+        allBtn.style.color = showExpandAll ? '#fef08a' : '#7dd3fc';
+        allBtn.style.borderColor = showExpandAll ? 'rgba(251, 191, 36, 0.75)' : 'rgba(56, 189, 248, 0.45)';
+        allBtn.style.background = showExpandAll ? 'rgba(245, 158, 11, 0.22)' : 'rgba(56, 189, 248, 0.12)';
       }
     }
 
