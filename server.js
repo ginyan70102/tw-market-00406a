@@ -820,7 +820,7 @@ async function getMarketBriefing() {
   const [usEntries, newsEntries] = await Promise.all([
     Promise.all(Object.entries(usSpecs).map(async ([k, sym]) => {
       try {
-        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d&includePrePost=true`, {}, 4500);
+        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=5m&range=1d`, {}, 4500);
         return [k, parseYahooJson(j, sym, sym, 0) || { ok: false }];
       } catch { return [k, { ok: false }]; }
     })),
