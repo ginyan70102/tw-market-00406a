@@ -1223,8 +1223,14 @@ let breakoutCacheTime = 0;
 
 async function getBreakoutScan() {
   if (breakoutCache && Date.now() - breakoutCacheTime < 10 * 60 * 1000) return breakoutCache;
-  const heatmap = await getSectorHeatmap();
-  if (!heatmap || heatmap.length === 0) return { ok: false, error: '無法取得類股熱力圖資料' };
+  const wgSecMap = await getWantGooQuoteMap();
+  const heatmap = [];
+  for (const sec of SECTOR_LIST) {
+    let parsed = wgSecMap ? parseWantGooItem(wgSecMap.get(sec.wg), sec.code, sec.code, sec.name, true) : null;
+    parsed = resolveFreshQuote(`SEC:${sec.code}`, parsed, true, true);
+    if (parsed && parsed.ok) heatmap.push({ code: sec.code, name: sec.name, price: parsed.price, changePct: parsed.changePct });
+  }
+  if (heatmap.length === 0) return { ok: false, error: '無法取得類股熱力圖資料' };
   const topSectors = heatmap.slice().sort((a, b) => (b.changePct || 0) - (a.changePct || 0)).slice(0, 10);
 
   if (!twListedCompanies || Date.now() - twListedCompaniesTime >= 6 * 3600 * 1000) {
