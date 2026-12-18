@@ -909,7 +909,7 @@ async function getDailyConstituents() {
   }
   try {
     const [hJson, otcList] = await Promise.all([
-      fetchJson('https://www.wantgoo.com/stock/etf/00406A/all-constituent-combine-data', { Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent' }, 6000),
+      fetchJson('https://www.wantgoo.com/stock/etf/00406A/all-constituent-combine-data', { Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent' }, 10000),
       fetchJson('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O', {}, 6000).catch(() => []),
     ]);
     const otcSet = new Set(otcList.map(r => String(r.SecuritiesCompanyCode || '')));
@@ -961,16 +961,44 @@ async function getEtf00406aNav() {
     fetchTaifexPost('1').catch(() => null),
     fetchTaifexPost('0').catch(() => null),
     needCtbc
-      ? fetchJson(`https://mis.twse.com.tw/stock/data/all_etf.txt?_=${tsNonce}`, { Referer: 'https://mis.twse.com.tw/stock/etf_nav.jsp?ex=tse' }, 4000).catch(() => null)
+      ? fetchJson(`https://mis.twse.com.tw/stock/data/all_etf.txt?_=${tsNonce}`, { Referer: 'https://mis.twse.com.tw/stock/etf_nav.jsp?ex=tse' }, 8000).catch(() => null)
       : Promise.resolve(null),
   ]);
 
   const cnyesMap = {};
   if (cnyesRes?.data) for (const item of cnyesRes.data) if (item['0']) cnyesMap[item['0']] = item;
 
-  const units = Number(cons.nav?.outstandingUnits || 1);
-  const baseNav = Number(cons.nav?.navPerUnit || 0);
-  const totalAum = Number(cons.nav?.totalNetAssets || units * baseNav);
+  let ctbc = { ok: false };
+  if (ctbcRes?.a1) {
+    const found = ctbcRes.a1.flatMap(g => g.msgArray || []).find(m => m.a === '00406A');
+    if (found) {
+      ctbc = {
+        ok: true,
+        marketPrice: Number(found.e),
+        officialNav: Number(found.f),
+        premDiscPct: Number(found.g),
+        prevNav: Number(found.h),
+        units: Number(found.c || 0),
+        date: found.i,
+        time: found.j,
+      };
+      ctbcCache = ctbc;
+      ctbcCacheTime = Date.now();
+    }
+  }
+  const c00406 = cnyesMap['TWS:00406A:STOCK']
+    ? parseCnyesItem(cnyesMap['TWS:00406A:STOCK'], '00406A.TW', '00406A.TW')
+    : null;
+  if (!ctbc.ok && ctbcCache) ctbc = ctbcCache;
+  else if (!ctbc.ok && c00406?.ok) {
+    ctbc.marketPrice = c00406.price;
+  }
+
+  const todayStr = getTwDateParts().dateStr;
+  const useCtbcFallbackBase = (cons.date !== todayStr && ctbc.ok && ctbc.prevNav > 0);
+  const units = (useCtbcFallbackBase && ctbc.units > 0) ? ctbc.units : Number(cons.nav?.outstandingUnits || 1);
+  const baseNav = useCtbcFallbackBase ? Number(ctbc.prevNav) : Number(cons.nav?.navPerUnit || 0);
+  const totalAum = useCtbcFallbackBase ? (units * baseNav) : Number(cons.nav?.totalNetAssets || units * baseNav);
 
   let totalStockPnl = 0;
   let totalStockCurVal = 0;
@@ -1040,31 +1068,6 @@ async function getEtf00406aNav() {
   const callEffDelta = optAbsContracts > 0 ? optWeightedDeltaSum / optAbsContracts : 0.55;
   const optEstNavImpact = optEstPnl / units;
   const estNav = baseNav + stockNavImpact + futNavImpact + optEstNavImpact;
-
-  let ctbc = { ok: false };
-  if (ctbcRes?.a1) {
-    const found = ctbcRes.a1.flatMap(g => g.msgArray || []).find(m => m.a === '00406A');
-    if (found) {
-      ctbc = {
-        ok: true,
-        marketPrice: Number(found.e),
-        officialNav: Number(found.f),
-        premDiscPct: Number(found.g),
-        prevNav: Number(found.h),
-        date: found.i,
-        time: found.j,
-      };
-      ctbcCache = ctbc;
-      ctbcCacheTime = Date.now();
-    }
-  }
-  const c00406 = cnyesMap['TWS:00406A:STOCK']
-    ? parseCnyesItem(cnyesMap['TWS:00406A:STOCK'], '00406A.TW', '00406A.TW')
-    : null;
-  if (!ctbc.ok && ctbcCache) ctbc = ctbcCache;
-  else if (!ctbc.ok && c00406?.ok) {
-    ctbc.marketPrice = c00406.price;
-  }
 
   const mktPrice = (ctbc.ok && ctbc.marketPrice) ? Number(ctbc.marketPrice) : (c00406?.ok ? Number(c00406.price) : null);
   const mktPrevClose = (c00406?.ok && c00406.prevClose != null) ? Number(c00406.prevClose) : null;
