@@ -23,7 +23,8 @@ let twNameMap = null;
 function loadJsonSafe(filePath) {
   try {
     if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      const raw = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+      return JSON.parse(raw);
     }
   } catch {}
   return null;
