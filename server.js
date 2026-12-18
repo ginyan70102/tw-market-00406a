@@ -800,19 +800,60 @@ async function fetchSingleQuote(symbol) {
   return { ok: false, symbol, input: symbol, error: `無法取得 ${symbol} 報價` };
 }
 
-async function fetchChartHistory(symbol, range = '1d') {
+async function fetchChartHistory(symbol, range = '1d', tf = '') {
   if (symbol === 'VIX') {
     const v = vixCache || await fetchTaifexVix();
-    if (v && v.ok) return { ok: true, symbol: 'TAIWAN VIX', range: '1d', series: v.series };
+    if (v && v.ok) return { ok: true, symbol: 'TAIWAN VIX', range: '1d', series: v.series, candles: [] };
     return { ok: false, error: '無法取得 VIX 走勢' };
   }
   const yahooSym = symbol === 'TAIEX' || symbol === 'TXF' ? '^TWII' : (symbol === 'OTC' ? '^TWOII' : symbol);
-  const interval = range === '1d' ? '2m' : (range === '5d' ? '15m' : (range === '1mo' ? '1h' : '1d'));
+  const tfMap = {
+    '1m':  ['1m',  '1d'],
+    '5m':  ['5m',  '5d'],
+    '15m': ['15m', '5d'],
+    '30m': ['30m', '1mo'],
+    '60m': ['60m', '3mo'],
+    '1d':  ['1d',  '1y'],
+    '1wk': ['1wk', '3y'],
+    '1mo': ['1mo', '8y'],
+  };
+  let interval, reqRange;
+  if (tf && tfMap[tf]) {
+    [interval, reqRange] = tfMap[tf];
+  } else {
+    reqRange = range;
+    interval = range === '1d' ? '2m' : (range === '5d' ? '15m' : (range === '1mo' ? '1h' : '1d'));
+  }
   try {
-    const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=${interval}&range=${range}`, {}, 5000);
+    const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=${interval}&range=${reqRange}`, {}, 6500);
     const result = j.chart.result[0];
-    const series = extractYahooSeries(result, 120, true);
-    return { ok: series.length > 0, symbol, range, series };
+    const tsList = result.timestamp || [];
+    const q = result.indicators?.quote?.[0] || {};
+    const isIntraday = /[mh]$/.test(interval);
+    const candles = [];
+    const series = [];
+    for (let i = 0; i < tsList.length; i++) {
+      const c = q.close?.[i];
+      if (c == null) continue;
+      const cVal = Number(c);
+      const oVal = q.open?.[i] != null ? Number(q.open[i]) : cVal;
+      const hVal = q.high?.[i] != null ? Number(q.high[i]) : Math.max(oVal, cVal);
+      const lVal = q.low?.[i] != null ? Number(q.low[i]) : Math.min(oVal, cVal);
+      const vVal = q.volume?.[i] != null ? Number(q.volume[i]) : 0;
+      const fullStr = formatUnixToTw(tsList[i]);
+      const tLabel = isIntraday ? fullStr.slice(5, 16).replace('-', '/') : fullStr.slice(0, 10);
+      candles.push({
+        time: tLabel,
+        open: Number(oVal.toFixed(4)),
+        high: Number(hVal.toFixed(4)),
+        low: Number(lVal.toFixed(4)),
+        close: Number(cVal.toFixed(4)),
+        volume: vVal,
+      });
+      series.push({ time: tLabel, value: Number(cVal.toFixed(4)) });
+    }
+    const sliced = candles.length > 260 ? candles.slice(-260) : candles;
+    return { ok: sliced.length > 0, symbol, range: reqRange, tf, series, candles: sliced };
   } catch {
     return { ok: false, error: `無法取得 ${symbol} 圖表資料` };
   }
@@ -1181,8 +1222,9 @@ const server = http.createServer(async (req, res) => {
     } else if (pathname === '/api/chart') {
       const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
       const range = urlObj.searchParams.get('range') || '1d';
+      const tf = urlObj.searchParams.get('tf') || '';
       if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
-      sendJson(res, 200, await fetchChartHistory(sym, range));
+      sendJson(res, 200, await fetchChartHistory(sym, range, tf));
     } else if (pathname === '/api/briefing') {
       sendJson(res, 200, await getMarketBriefing());
     } else if (pathname === '/api/constituents') {

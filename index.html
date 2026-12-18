@@ -546,40 +546,58 @@
     .modal-backdrop.open { display: flex; }
     .modal-box {
       width: 100%;
-      max-width: 820px;
+      max-width: 880px;
       background: var(--metal-panel);
       border: 1px solid rgba(255,255,255,0.16);
       border-top-color: rgba(255,255,255,0.3);
       border-radius: 16px;
-      padding: 20px 24px;
+      padding: 16px 20px;
       box-shadow: 0 24px 60px rgba(0,0,0,0.75);
     }
     .modal-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
-    .modal-title { font-size: 1.1rem; font-weight: 800; color: #fff; }
-    .range-btns { display: flex; gap: 6px; }
-    .range-btn { padding: 4px 10px; font-size: 0.78rem; }
-    .range-btn.active { background: var(--metal-btn-primary); border-color: var(--accent); }
+    .modal-title { font-size: 1.05rem; font-weight: 800; color: #fff; }
+    .range-btns { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .range-btn { padding: 4px 9px; font-size: 0.76rem; }
+    .range-btn.active { background: var(--metal-btn-primary); border-color: var(--accent); color: #fff; }
+    .ma-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.74rem; color: var(--muted); }
+    .ma-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.03);
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+    }
+    .ma-pill.active { color: #e2e8f0; border-color: rgba(255,255,255,0.32); background: rgba(255,255,255,0.08); }
+    .ma-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
     .chart-stage {
       position: relative;
-      background: rgba(0,0,0,0.32);
+      background: rgba(0,0,0,0.36);
       border: 1px solid rgba(255,255,255,0.08);
       border-radius: 10px;
-      padding: 10px 12px;
-      height: 310px;
+      padding: 8px 10px;
+      height: 410px;
     }
     .chart-tooltip {
       font-family: var(--mono);
-      font-size: 0.8rem;
+      font-size: 0.76rem;
       color: var(--gold);
       margin-bottom: 6px;
       min-height: 20px;
+      line-height: 1.4;
     }
 
     /* Morning Briefing & News Section */
@@ -777,8 +795,8 @@
       .stock-etf-row1 { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 0.68rem; line-height: 1.25; }
       .stock-etf-row2 { font-size: 0.68rem; line-height: 1.25; }
 
-      .modal-box { padding: 14px 14px; }
-      .chart-stage { height: 230px; padding: 8px; }
+      .modal-box { padding: 12px 12px; }
+      .chart-stage { height: 350px; padding: 6px; }
     }
     footer { margin-top: 24px; text-align: center; font-size: 0.75rem; color: var(--muted); }
   </style>
@@ -1288,18 +1306,29 @@
   <div class="modal-backdrop" id="chartModal" onclick="if(event.target===this) closeChart()">
     <div class="modal-box">
       <div class="modal-head">
-        <div class="modal-title" id="modalTitle">走勢圖</div>
+        <div class="modal-title" id="modalTitle">K線技術圖表</div>
         <div class="range-btns" id="rangeBtns">
-          <button class="range-btn active" onclick="changeChartRange('1d', this)">1日</button>
-          <button class="range-btn" onclick="changeChartRange('5d', this)">5日</button>
-          <button class="range-btn" onclick="changeChartRange('1mo', this)">1個月</button>
-          <button class="range-btn" onclick="changeChartRange('3mo', this)">3個月</button>
-          <button onclick="closeChart()" style="margin-left:8px;">✕ 關閉</button>
+          <button class="range-btn" data-tf="1m" onclick="changeChartTf('1m', this)">1</button>
+          <button class="range-btn" data-tf="5m" onclick="changeChartTf('5m', this)">5</button>
+          <button class="range-btn" data-tf="15m" onclick="changeChartTf('15m', this)">15</button>
+          <button class="range-btn" data-tf="30m" onclick="changeChartTf('30m', this)">30</button>
+          <button class="range-btn" data-tf="60m" onclick="changeChartTf('60m', this)">60</button>
+          <button class="range-btn active" data-tf="1d" onclick="changeChartTf('1d', this)">日</button>
+          <button class="range-btn" data-tf="1wk" onclick="changeChartTf('1wk', this)">週</button>
+          <button class="range-btn" data-tf="1mo" onclick="changeChartTf('1mo', this)">月</button>
+          <button onclick="closeChart()" style="margin-left:6px;padding:4px 9px;font-size:0.76rem;">✕ 關閉</button>
         </div>
       </div>
-      <div class="chart-tooltip" id="chartTooltip">移動滑鼠至圖表上可檢視詳細價位與時間</div>
+      <div class="ma-bar" id="maToggleBar">
+        <span>均線：</span>
+        <span class="ma-pill active" data-ma="5" onclick="toggleMa(5, this)"><span class="ma-dot" style="background:#38bdf8;"></span>5</span>
+        <span class="ma-pill active" data-ma="10" onclick="toggleMa(10, this)"><span class="ma-dot" style="background:#f59e0b;"></span>10</span>
+        <span class="ma-pill active" data-ma="20" onclick="toggleMa(20, this)"><span class="ma-dot" style="background:#c084fc;"></span>20</span>
+        <span class="ma-pill active" data-ma="60" onclick="toggleMa(60, this)"><span class="ma-dot" style="background:#e2c275;"></span>60</span>
+      </div>
+      <div class="chart-tooltip" id="chartTooltip">移動滑鼠或手指滑動可檢視開高低收、成交量與均線</div>
       <div class="chart-stage">
-        <svg id="modalChartSvg" width="100%" height="100%" viewBox="0 0 760 280" preserveAspectRatio="none"></svg>
+        <svg id="modalChartSvg" width="100%" height="100%"></svg>
       </div>
     </div>
   </div>
@@ -2157,13 +2186,43 @@
       });
     }
 
-    /* Interactive Chart Modal */
+    /* Interactive Chart Modal (K-line + Volume + MA5/10/20/60) */
+    const MA_CONFIG = [
+      { period: 5,  color: '#38bdf8' },
+      { period: 10, color: '#f59e0b' },
+      { period: 20, color: '#c084fc' },
+      { period: 60, color: '#e2c275' },
+    ];
+    let enabledMas = (() => {
+      try {
+        const s = JSON.parse(localStorage.getItem('chart_enabled_mas') || 'null');
+        if (s && typeof s === 'object') return s;
+      } catch {}
+      return { 5: true, 10: true, 20: true, 60: true };
+    })();
+    let lastChartData = null;
+
+    function syncMaPills() {
+      document.querySelectorAll('#maToggleBar .ma-pill').forEach(el => {
+        const p = Number(el.dataset.ma);
+        el.classList.toggle('active', !!enabledMas[p]);
+      });
+    }
+
+    function toggleMa(period, el) {
+      enabledMas[period] = !enabledMas[period];
+      try { localStorage.setItem('chart_enabled_mas', JSON.stringify(enabledMas)); } catch {}
+      syncMaPills();
+      if (lastChartData) renderChartData(lastChartData);
+    }
+
     function openChart(symbol, title) {
       if (isDraggingCard) return;
       currentChartSym = symbol;
       currentChartRange = '1d';
       document.getElementById('modalTitle').textContent = `${title} (${symbol})`;
-      document.querySelectorAll('#rangeBtns .range-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+      document.querySelectorAll('#rangeBtns .range-btn').forEach(b => b.classList.toggle('active', b.dataset.tf === '1d'));
+      syncMaPills();
       document.getElementById('chartModal').classList.add('open');
       loadModalChart();
     }
@@ -2172,109 +2231,256 @@
       document.getElementById('chartModal').classList.remove('open');
     }
 
-    function changeChartRange(range, btn) {
-      currentChartRange = range;
+    function changeChartTf(tf, btn) {
+      currentChartRange = tf;
       document.querySelectorAll('#rangeBtns .range-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       loadModalChart();
     }
 
+    function calcSmaSeries(candles, period) {
+      const out = new Array(candles.length).fill(null);
+      let sum = 0;
+      for (let i = 0; i < candles.length; i++) {
+        sum += candles[i].close;
+        if (i >= period) sum -= candles[i - period].close;
+        if (i >= period - 1) out[i] = sum / period;
+      }
+      return out;
+    }
+
+    function fmtVolShort(v) {
+      if (v >= 1e8) return (v / 1e8).toFixed(2) + '億';
+      if (v >= 1e4) return Math.round(v / 1e4) + '萬';
+      return String(Math.round(v));
+    }
+
+    function renderChartData(data) {
+      const svg = document.getElementById('modalChartSvg');
+      const tip = document.getElementById('chartTooltip');
+      const rect = svg.getBoundingClientRect();
+      const w = Math.max(300, Math.round(rect.width || 780));
+      const h = Math.max(260, Math.round(rect.height || 390));
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+      const candles = Array.isArray(data.candles) ? data.candles : [];
+      if (candles.length < 2) {
+        // Fallback line chart (e.g., Taiwan VIX)
+        const series = Array.isArray(data.series) ? data.series : [];
+        if (series.length < 2) {
+          tip.textContent = '目前無法取得此區間走勢資料';
+          svg.innerHTML = '';
+          return;
+        }
+        const padL = 56, padR = 12, padT = 16, padB = 26;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const vals = series.map(p => p.value);
+        const min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+        const dec = max < 10 ? 3 : 2;
+        const pts = series.map((p, i) => ({
+          x: padL + (i / (series.length - 1)) * plotW,
+          y: padT + plotH - ((p.value - min) / span) * plotH,
+          val: p.value, time: p.time || ''
+        }));
+        const lineStr = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        const color = vals[vals.length - 1] >= vals[0] ? '#f43f5e' : '#10b981';
+        tip.textContent = `最新：${fmtNum(vals[vals.length - 1], dec)} ｜ 低：${fmtNum(min, dec)} ｜ 高：${fmtNum(max, dec)}`;
+        svg.innerHTML = `
+          <polyline fill="none" stroke="${color}" stroke-width="2" points="${lineStr}" />
+          <text x="${padL - 6}" y="${padT + 10}" text-anchor="end" fill="#8a97aa" font-size="10.5" font-family="Cascadia Mono, monospace">${fmtNum(max, dec)}</text>
+          <text x="${padL - 6}" y="${padT + plotH}" text-anchor="end" fill="#8a97aa" font-size="10.5" font-family="Cascadia Mono, monospace">${fmtNum(min, dec)}</text>
+        `;
+        return;
+      }
+
+      // Compute MAs on full history before slicing visible bars
+      const maMap = {};
+      for (const m of MA_CONFIG) maMap[m.period] = calcSmaSeries(candles, m.period);
+
+      const maxVisible = w < 520 ? 52 : 90;
+      const startIdx = Math.max(0, candles.length - maxVisible);
+      const vis = candles.slice(startIdx);
+      const visMa = {};
+      for (const m of MA_CONFIG) visMa[m.period] = maMap[m.period].slice(startIdx);
+
+      const padL = w < 520 ? 54 : 66;
+      const padR = 10;
+      const padT = 16;
+      const xAxisH = 22;
+      const volH = Math.round((h - padT - xAxisH) * 0.27);
+      const kH = (h - padT - xAxisH) - volH - 6;
+      const kBottom = padT + kH;
+      const volTop = kBottom + xAxisH + 4;
+      const volBottom = h - 4;
+      const plotW = w - padL - padR;
+
+      let pMin = Infinity, pMax = -Infinity, hiIdx = 0, loIdx = 0;
+      let vMax = 0;
+      vis.forEach((c, i) => {
+        if (c.high > pMax) { pMax = c.high; hiIdx = i; }
+        if (c.low < pMin) { pMin = c.low; loIdx = i; }
+        if (c.volume > vMax) vMax = c.volume;
+      });
+      for (const m of MA_CONFIG) {
+        if (!enabledMas[m.period]) continue;
+        for (const val of visMa[m.period]) {
+          if (val !== null) {
+            if (val > pMax) pMax = val;
+            if (val < pMin) pMin = val;
+          }
+        }
+      }
+      const pPad = (pMax - pMin) * 0.06 || 1;
+      const yMin = pMin - pPad;
+      const yMax = pMax + pPad;
+      const ySpan = (yMax - yMin) || 1;
+      const dec = pMax < 20 ? 2 : (pMax < 500 ? 2 : 2);
+
+      const step = plotW / vis.length;
+      const barW = Math.max(2, Math.min(10, step * 0.66));
+      const xAt = i => padL + (i + 0.5) * step;
+      const yAt = p => padT + kH - ((p - yMin) / ySpan) * kH;
+
+      // Price gridlines (4 levels)
+      let gridHtml = '';
+      for (let i = 0; i <= 3; i++) {
+        const ratio = i / 3;
+        const y = padT + kH - ratio * kH;
+        const lbl = fmtNum(yMin + ratio * ySpan, dec);
+        gridHtml += `
+          <line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3" />
+          <text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="10" font-family="Cascadia Mono, Consolas, monospace">${lbl}</text>
+        `;
+      }
+
+      // X-axis date/time ticks
+      let xTicksHtml = '';
+      const tickCount = w < 520 ? 4 : 6;
+      for (let t = 0; t < tickCount; t++) {
+        const idx = Math.min(vis.length - 1, Math.round((t / (tickCount - 1)) * (vis.length - 1)));
+        const x = xAt(idx);
+        const anchor = t === 0 ? 'start' : (t === tickCount - 1 ? 'end' : 'middle');
+        const rawT = vis[idx].time || '';
+        const lbl = rawT.length === 10 ? rawT.slice(2).replace(/-/g, '/') : rawT;
+        xTicksHtml += `
+          <line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${kBottom}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 3" />
+          <text x="${x.toFixed(1)}" y="${(kBottom + 14).toFixed(1)}" text-anchor="${anchor}" fill="#8a97aa" font-size="10" font-family="Cascadia Mono, Consolas, monospace">${lbl}</text>
+        `;
+      }
+
+      // Candles & Volume bars
+      let candlesHtml = '';
+      let volHtml = '';
+      const volSpan = vMax > 0 ? vMax : 1;
+      const volDrawH = Math.max(20, volBottom - volTop);
+      vis.forEach((c, i) => {
+        const x = xAt(i);
+        const isUp = c.close >= c.open;
+        const col = isUp ? '#f43f5e' : '#10b981';
+        const yH = yAt(c.high);
+        const yL = yAt(c.low);
+        const yO = yAt(c.open);
+        const yC = yAt(c.close);
+        const bodyTop = Math.min(yO, yC);
+        const bodyH = Math.max(1.5, Math.abs(yO - yC));
+        candlesHtml += `<line x1="${x.toFixed(1)}" y1="${yH.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yL.toFixed(1)}" stroke="${col}" stroke-width="1.2" />`;
+        candlesHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${bodyTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${bodyH.toFixed(1)}" fill="${col}" />`;
+
+        const vh = c.volume > 0 ? Math.max(1.5, (c.volume / volSpan) * volDrawH) : 0;
+        if (vh > 0) {
+          volHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${(volBottom - vh).toFixed(1)}" width="${barW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${col}" opacity="0.85" />`;
+        }
+      });
+
+      // Highest & Lowest price markers (like brokerage chart)
+      const hiX = xAt(hiIdx);
+      const hiY = Math.max(padT + 10, yAt(vis[hiIdx].high) - 4);
+      const hiAnchor = hiIdx > vis.length * 0.72 ? 'end' : 'start';
+      const loX = xAt(loIdx);
+      const loY = Math.min(kBottom - 3, yAt(vis[loIdx].low) + 11);
+      const loAnchor = loIdx > vis.length * 0.72 ? 'end' : 'start';
+      const hiLoHtml = `
+        <text x="${hiX.toFixed(1)}" y="${hiY.toFixed(1)}" text-anchor="${hiAnchor}" fill="#f43f5e" font-size="10.5" font-weight="700" font-family="Cascadia Mono, monospace">${fmtNum(vis[hiIdx].high, dec)}</text>
+        <text x="${loX.toFixed(1)}" y="${loY.toFixed(1)}" text-anchor="${loAnchor}" fill="#10b981" font-size="10.5" font-weight="700" font-family="Cascadia Mono, monospace">${fmtNum(vis[loIdx].low, dec)}</text>
+      `;
+
+      // Moving Averages
+      let maHtml = '';
+      for (const m of MA_CONFIG) {
+        if (!enabledMas[m.period]) continue;
+        const pts = [];
+        visMa[m.period].forEach((val, i) => {
+          if (val !== null) pts.push(`${xAt(i).toFixed(1)},${yAt(val).toFixed(1)}`);
+        });
+        if (pts.length >= 2) {
+          maHtml += `<polyline fill="none" stroke="${m.color}" stroke-width="1.35" points="${pts.join(' ')}" />`;
+        }
+      }
+
+      // Volume Y-axis labels
+      const volAxisHtml = vMax > 0 ? `
+        <text x="${padL - 6}" y="${(volTop + 9).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="9.5" font-family="Cascadia Mono, monospace">${fmtVolShort(vMax)}</text>
+        <text x="${padL - 6}" y="${(volTop + volDrawH * 0.55).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="9.5" font-family="Cascadia Mono, monospace">${fmtVolShort(vMax * 0.5)}</text>
+      ` : `<text x="${padL + 6}" y="${(volTop + 14).toFixed(1)}" fill="#64748b" font-size="10">成交量暫無即時分筆（切換個股或盤後顯示）</text>`;
+
+      const updateTip = idx => {
+        const c = vis[idx];
+        const prevC = idx > 0 ? vis[idx - 1].close : c.open;
+        const chg = c.close - prevC;
+        const chgPct = prevC > 0 ? (chg / prevC) * 100 : 0;
+        const maParts = MA_CONFIG.filter(m => enabledMas[m.period] && visMa[m.period][idx] !== null)
+          .map(m => `<span style="color:${m.color};">MA${m.period}:${fmtNum(visMa[m.period][idx], dec)}</span>`)
+          .join(' ');
+        tip.innerHTML = `${c.time} ｜ 開:${fmtNum(c.open, dec)} 高:${fmtNum(c.high, dec)} 低:${fmtNum(c.low, dec)} 收:<b style="color:${c.close >= c.open ? '#f43f5e' : '#10b981'}">${fmtNum(c.close, dec)}</b> (${chg >= 0 ? '+' : ''}${fmtNum(chgPct, 2)}%) ｜ 量:${fmtVolShort(c.volume)}${maParts ? '<br>' + maParts : ''}`;
+      };
+      updateTip(vis.length - 1);
+
+      svg.innerHTML = `
+        ${gridHtml}
+        ${xTicksHtml}
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${kBottom}" stroke="rgba(255,255,255,0.16)" />
+        <line x1="${padL}" y1="${kBottom}" x2="${w - padR}" y2="${kBottom}" stroke="rgba(255,255,255,0.16)" />
+        <line x1="${padL}" y1="${volTop}" x2="${w - padR}" y2="${volTop}" stroke="rgba(255,255,255,0.12)" />
+        <line x1="${padL}" y1="${volTop}" x2="${padL}" y2="${volBottom}" stroke="rgba(255,255,255,0.16)" />
+        ${candlesHtml}
+        ${maHtml}
+        ${hiLoHtml}
+        ${volHtml}
+        ${volAxisHtml}
+        <line id="crosshairX" x1="0" y1="${padT}" x2="0" y2="${volBottom}" stroke="rgba(226,194,117,0.6)" stroke-dasharray="4 4" visibility="hidden" />
+      `;
+
+      const handlePointer = clientX => {
+        const r = svg.getBoundingClientRect();
+        const relX = ((clientX - r.left) / r.width) * w;
+        const idx = Math.max(0, Math.min(vis.length - 1, Math.floor((relX - padL) / step)));
+        const line = document.getElementById('crosshairX');
+        if (line) {
+          const cx = xAt(idx);
+          line.setAttribute('x1', cx); line.setAttribute('x2', cx); line.setAttribute('visibility', 'visible');
+        }
+        updateTip(idx);
+      };
+      svg.onmousemove = e => handlePointer(e.clientX);
+      svg.ontouchmove = e => {
+        if (e.touches && e.touches[0]) handlePointer(e.touches[0].clientX);
+      };
+    }
+
     async function loadModalChart() {
       const svg = document.getElementById('modalChartSvg');
       const tip = document.getElementById('chartTooltip');
-      tip.textContent = '載入走勢圖中...';
+      tip.textContent = '載入K線與成交量資料中...';
       svg.innerHTML = '';
       try {
-        const res = await fetch(`/api/chart?symbol=${encodeURIComponent(currentChartSym)}&range=${currentChartRange}`);
+        const res = await fetch(`/api/chart?symbol=${encodeURIComponent(currentChartSym)}&tf=${encodeURIComponent(currentChartRange)}`);
         const data = await res.json();
-        if (!data.ok || !Array.isArray(data.series) || data.series.length < 2) {
-          tip.textContent = '目前無法取得此區間走勢資料';
+        if (!data.ok) {
+          tip.textContent = '目前無法取得此區間圖表資料';
           return;
         }
-        const series = data.series;
-        const w = 760, h = 280;
-        const padL = 68, padR = 14, padT = 16, padB = 28;
-        const plotW = w - padL - padR;
-        const plotH = h - padT - padB;
-        const vals = series.map(p => p.value);
-        const min = Math.min(...vals);
-        const max = Math.max(...vals);
-        const span = (max - min) || 1;
-        const dec = max < 10 ? 3 : (max < 200 ? 2 : 2);
-
-        const pts = series.map((p, i) => {
-          const x = padL + (i / (series.length - 1)) * plotW;
-          const y = padT + plotH - ((p.value - min) / span) * plotH;
-          return { x, y, val: p.value, time: p.time || '' };
-        });
-
-        const lineStr = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-        const areaStr = `${pts[0].x.toFixed(1)},${padT + plotH} ${lineStr} ${pts[pts.length - 1].x.toFixed(1)},${padT + plotH}`;
-        const isUp = vals[vals.length - 1] >= vals[0];
-        const color = isUp ? '#f43f5e' : '#10b981';
-
-        // Y-axis gridlines & labels (5 levels)
-        let yGridHtml = '';
-        for (let i = 0; i <= 4; i++) {
-          const ratio = i / 4;
-          const y = padT + plotH - ratio * plotH;
-          const valLabel = fmtNum(min + ratio * span, dec);
-          yGridHtml += `
-            <line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3" />
-            <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="11" font-family="Cascadia Mono, Consolas, monospace">${valLabel}</text>
-          `;
-        }
-
-        // X-axis gridlines & time labels (up to 5 ticks)
-        let xGridHtml = '';
-        const xTicks = Math.min(5, pts.length);
-        for (let i = 0; i < xTicks; i++) {
-          const idx = Math.round((i / (xTicks - 1)) * (pts.length - 1));
-          const pt = pts[idx];
-          const anchor = i === 0 ? 'start' : (i === xTicks - 1 ? 'end' : 'middle');
-          const tLabel = (pt.time || '').slice(0, 16);
-          xGridHtml += `
-            <line x1="${pt.x.toFixed(1)}" y1="${padT}" x2="${pt.x.toFixed(1)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
-            <text x="${pt.x.toFixed(1)}" y="${h - 8}" text-anchor="${anchor}" fill="#8a97aa" font-size="10.5" font-family="Cascadia Mono, Consolas, monospace">${tLabel}</text>
-          `;
-        }
-
-        tip.textContent = `最新：${fmtNum(vals[vals.length - 1], dec)} ｜ 區間低：${fmtNum(min, dec)} ｜ 區間高：${fmtNum(max, dec)}`;
-
-        svg.innerHTML = `
-          <defs>
-            <linearGradient id="modalGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${color}" stop-opacity="0.35" />
-              <stop offset="100%" stop-color="${color}" stop-opacity="0.02" />
-            </linearGradient>
-          </defs>
-          ${yGridHtml}
-          ${xGridHtml}
-          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.16)" />
-          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.16)" />
-          <polygon fill="url(#modalGrad)" points="${areaStr}" />
-          <polyline fill="none" stroke="${color}" stroke-width="2.4" points="${lineStr}" />
-          <line id="crosshairX" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="rgba(226,194,117,0.55)" stroke-dasharray="4 4" visibility="hidden" />
-          <circle id="crosshairDot" cx="0" cy="0" r="4.5" fill="${color}" stroke="#fff" stroke-width="1.5" visibility="hidden" />
-        `;
-
-        svg.onmousemove = e => {
-          const rect = svg.getBoundingClientRect();
-          const relX = ((e.clientX - rect.left) / rect.width) * w;
-          let nearest = pts[0];
-          let bestDist = Infinity;
-          for (const p of pts) {
-            const d = Math.abs(p.x - relX);
-            if (d < bestDist) { bestDist = d; nearest = p; }
-          }
-          const line = document.getElementById('crosshairX');
-          const dot = document.getElementById('crosshairDot');
-          if (line && dot) {
-            line.setAttribute('x1', nearest.x); line.setAttribute('x2', nearest.x); line.setAttribute('visibility', 'visible');
-            dot.setAttribute('cx', nearest.x); dot.setAttribute('cy', nearest.y); dot.setAttribute('visibility', 'visible');
-          }
-          tip.textContent = `時間：${nearest.time} ｜ 價位：${fmtNum(nearest.val, dec)} （低 ${fmtNum(min, dec)} / 高 ${fmtNum(max, dec)}）`;
-        };
+        lastChartData = data;
+        renderChartData(data);
       } catch {
         tip.textContent = '載入圖表失敗';
       }
