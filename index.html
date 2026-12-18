@@ -1325,10 +1325,16 @@
         <span class="ma-pill active" data-ma="10" onclick="toggleMa(10, this)"><span class="ma-dot" style="background:#f59e0b;"></span>10</span>
         <span class="ma-pill active" data-ma="20" onclick="toggleMa(20, this)"><span class="ma-dot" style="background:#c084fc;"></span>20</span>
         <span class="ma-pill active" data-ma="60" onclick="toggleMa(60, this)"><span class="ma-dot" style="background:#e2c275;"></span>60</span>
-        <span class="ma-pill active" id="jhnMaPill" onclick="toggleJhnMa(this)" style="border-color:rgba(236,72,153,0.45);"><span class="ma-dot" style="background:#ec4899;"></span><span id="jhnMaLabel">金唬男 --</span></span>
-        <span style="display:inline-flex;gap:2px;align-items:center;">
-          <button onclick="stepJhnMa(-1)" title="金唬男均線天數 -1" style="padding:1px 6px;font-size:0.7rem;">◀</button>
-          <button onclick="stepJhnMa(1)" title="金唬男均線天數 +1" style="padding:1px 6px;font-size:0.7rem;">▶</button>
+        <span class="ma-pill active" id="jhnShortPill" onclick="toggleJhnMa('short', this)" style="border-color:rgba(236,72,153,0.45);"><span class="ma-dot" style="background:#ec4899;"></span><span id="jhnShortLabel">短 --</span></span>
+        <span style="display:inline-flex;gap:1px;align-items:center;">
+          <button onclick="stepJhnMa('short', -1)" title="金唬男短均線 -1" style="padding:1px 5px;font-size:0.68rem;">◀</button>
+          <button onclick="stepJhnMa('short', 1)" title="金唬男短均線 +1" style="padding:1px 5px;font-size:0.68rem;">▶</button>
+        </span>
+        <span class="ma-pill active" id="jhnLongPill" onclick="toggleJhnMa('long', this)" style="border-color:rgba(34,211,238,0.45);"><span class="ma-dot" style="background:#22d3ee;"></span><span id="jhnLongLabel">長 --</span></span>
+        <span style="display:inline-flex;gap:1px;align-items:center;">
+          <button onclick="stepJhnMa('long', -1)" title="金唬男長均線 -1" style="padding:1px 5px;font-size:0.68rem;">◀</button>
+          <button onclick="stepJhnMa('long', 1)" title="金唬男長均線 +1" style="padding:1px 5px;font-size:0.68rem;">▶</button>
+          <button onclick="resetJhnMa()" title="重新依最新股價結構自動計算金唬男雙均線" style="padding:1px 6px;font-size:0.68rem;margin-left:2px;">重算</button>
         </span>
         <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
           <button onclick="zoomChart(1.4)" title="拉遠看更大時間跨幅" style="padding:2px 8px;font-size:0.74rem;">🔍 −</button>
@@ -2210,36 +2216,52 @@
       } catch {}
       return { 5: true, 10: true, 20: true, 60: true };
     })();
-    let jhnMaEnabled = localStorage.getItem('chart_jhn_enabled') !== '0';
+    let jhnShortEnabled = localStorage.getItem('chart_jhn_short_enabled') !== '0';
+    let jhnLongEnabled = localStorage.getItem('chart_jhn_long_enabled') !== '0';
     let jhnCustomMap = (() => {
-      try { return JSON.parse(localStorage.getItem('chart_jhn_custom') || '{}') || {}; } catch { return {}; }
+      try { return JSON.parse(localStorage.getItem('chart_jhn_custom_v2') || '{}') || {}; } catch { return {}; }
     })();
-    let currentJhnPeriod = 20;
+    let currentJhnShort = 18;
+    let currentJhnLong = 57;
     let lastChartData = null;
     let chartViewCount = null;
     let chartOffset = 0;
     let chartDragState = { startX: null, startOffset: 0, didPan: false, step: 6, maxOffset: 0, padL: 60, w: 780, visLen: 0, updateTip: null, xAt: null };
 
-    function toggleJhnMa(el) {
-      jhnMaEnabled = !jhnMaEnabled;
-      try { localStorage.setItem('chart_jhn_enabled', jhnMaEnabled ? '1' : '0'); } catch {}
-      el.classList.toggle('active', jhnMaEnabled);
+    function toggleJhnMa(kind, el) {
+      if (kind === 'short') {
+        jhnShortEnabled = !jhnShortEnabled;
+        try { localStorage.setItem('chart_jhn_short_enabled', jhnShortEnabled ? '1' : '0'); } catch {}
+        el.classList.toggle('active', jhnShortEnabled);
+      } else {
+        jhnLongEnabled = !jhnLongEnabled;
+        try { localStorage.setItem('chart_jhn_long_enabled', jhnLongEnabled ? '1' : '0'); } catch {}
+        el.classList.toggle('active', jhnLongEnabled);
+      }
       if (lastChartData) renderChartData(lastChartData);
     }
 
-    function stepJhnMa(delta) {
+    function stepJhnMa(kind, delta) {
       if (!lastChartData) return;
-      const key = `${currentChartSym}:${currentChartRange}`;
-      const next = Math.max(5, Math.min(120, (currentJhnPeriod || 20) + delta));
+      const key = `${currentChartSym}:${currentChartRange}:${kind}`;
+      const base = kind === 'short' ? (currentJhnShort || 18) : (currentJhnLong || 57);
+      const next = kind === 'short' ? Math.max(5, Math.min(45, base + delta)) : Math.max(30, Math.min(180, base + delta));
       jhnCustomMap[key] = next;
-      try { localStorage.setItem('chart_jhn_custom', JSON.stringify(jhnCustomMap)); } catch {}
+      try { localStorage.setItem('chart_jhn_custom_v2', JSON.stringify(jhnCustomMap)); } catch {}
       renderChartData(lastChartData);
     }
 
-    function findJinHuNanMa(candles) {
+    function resetJhnMa() {
+      if (!lastChartData) return;
+      delete jhnCustomMap[`${currentChartSym}:${currentChartRange}:short`];
+      delete jhnCustomMap[`${currentChartSym}:${currentChartRange}:long`];
+      try { localStorage.setItem('chart_jhn_custom_v2', JSON.stringify(jhnCustomMap)); } catch {}
+      renderChartData(lastChartData);
+    }
+
+    function scanBestMaInRange(candles, minN, maxN, sweetMin, sweetMax, lookbackBars) {
       const len = candles.length;
-      if (len < 30) return { period: Math.min(20, Math.max(5, Math.floor(len / 2))) };
-      const lookStart = Math.max(2, len - 260);
+      const lookStart = Math.max(2, len - lookbackBars);
       const pivotsLow = [];
       const pivotsHigh = [];
       for (let i = lookStart; i < len - 2; i++) {
@@ -2253,25 +2275,25 @@
         }
       }
 
-      let bestN = 20;
+      let bestN = Math.round((sweetMin + sweetMax) / 2);
       let bestScore = -Infinity;
-      const maxCand = Math.min(60, len - 10);
-      for (let n = 12; n <= maxCand; n++) {
+      const hiBound = Math.min(maxN, len - 8);
+      for (let n = minN; n <= hiBound; n++) {
         const sma = calcSmaSeries(candles, n);
-        let score = (n >= 16 && n <= 25) ? 2.5 : 0;
+        let score = (n >= sweetMin && n <= sweetMax) ? 2.0 : 0;
         for (const idx of pivotsLow) {
           const m = sma[idx];
           if (!m) continue;
           const dist = Math.abs(candles[idx].low - m) / m;
           if (candles[idx].low <= m * 1.02 && candles[idx].close >= m * 0.985) score += 3.2;
-          if (dist < 0.012) score += 2.2;
+          if (dist < 0.014) score += 2.2;
         }
         for (const idx of pivotsHigh) {
           const m = sma[idx];
           if (!m) continue;
           const dist = Math.abs(candles[idx].high - m) / m;
           if (candles[idx].high >= m * 0.98 && candles[idx].close <= m * 1.015) score += 2.4;
-          if (dist < 0.012) score += 1.6;
+          if (dist < 0.014) score += 1.6;
         }
         let inPos = false, entry = 0, retSum = 0, trades = 0;
         for (let i = Math.max(n + 1, lookStart); i < len; i++) {
@@ -2285,10 +2307,23 @@
           }
         }
         if (inPos && entry > 0) retSum += ((candles[len - 1].close - entry) / entry) * 100;
-        score += retSum * 0.15 - trades * 0.45;
+        score += retSum * 0.14 - trades * 0.45;
         if (score > bestScore) { bestScore = score; bestN = n; }
       }
-      return { period: bestN };
+      return bestN;
+    }
+
+    function findJinHuNanDualMa(candles) {
+      const len = candles.length;
+      if (len < 30) {
+        return {
+          shortN: Math.min(18, Math.max(5, Math.floor(len / 3))),
+          longN: Math.min(55, Math.max(10, Math.floor(len * 0.6)))
+        };
+      }
+      const shortN = scanBestMaInRange(candles, 12, 32, 16, 25, 240);
+      const longN = len >= 50 ? scanBestMaInRange(candles, Math.max(38, shortN + 15), 95, 48, 72, 420) : Math.min(55, len - 5);
+      return { shortN, longN };
     }
 
     function zoomChart(factor) {
@@ -2311,8 +2346,10 @@
         const p = Number(el.dataset.ma);
         if (p) el.classList.toggle('active', !!enabledMas[p]);
       });
-      const jhnPill = document.getElementById('jhnMaPill');
-      if (jhnPill) jhnPill.classList.toggle('active', jhnMaEnabled);
+      const jhnSPill = document.getElementById('jhnShortPill');
+      if (jhnSPill) jhnSPill.classList.toggle('active', jhnShortEnabled);
+      const jhnLPill = document.getElementById('jhnLongPill');
+      if (jhnLPill) jhnLPill.classList.toggle('active', jhnLongEnabled);
     }
 
     function toggleMa(period, el) {
@@ -2406,12 +2443,17 @@
       // Compute MAs on full history before slicing visible bars
       const maMap = {};
       for (const m of MA_CONFIG) maMap[m.period] = calcSmaSeries(candles, m.period);
-      const customKey = `${currentChartSym}:${currentChartRange}`;
-      const jhnPeriod = jhnCustomMap[customKey] || findJinHuNanMa(candles).period;
-      currentJhnPeriod = jhnPeriod;
-      const jhnFull = calcSmaSeries(candles, jhnPeriod);
-      const jhnLbl = document.getElementById('jhnMaLabel');
-      if (jhnLbl) jhnLbl.textContent = `金唬男 ${jhnPeriod}MA`;
+      const autoDual = findJinHuNanDualMa(candles);
+      const jhnShortN = jhnCustomMap[`${currentChartSym}:${currentChartRange}:short`] || autoDual.shortN;
+      const jhnLongN = jhnCustomMap[`${currentChartSym}:${currentChartRange}:long`] || autoDual.longN;
+      currentJhnShort = jhnShortN;
+      currentJhnLong = jhnLongN;
+      const jhnShortFull = calcSmaSeries(candles, jhnShortN);
+      const jhnLongFull = calcSmaSeries(candles, jhnLongN);
+      const jhnSLbl = document.getElementById('jhnShortLabel');
+      if (jhnSLbl) jhnSLbl.textContent = `短 ${jhnShortN}MA`;
+      const jhnLLbl = document.getElementById('jhnLongLabel');
+      if (jhnLLbl) jhnLLbl.textContent = `長 ${jhnLongN}MA`;
 
       const defaultVisible = w < 520 ? 52 : 90;
       const visCount = Math.max(20, Math.min(candles.length, chartViewCount || defaultVisible));
@@ -2422,7 +2464,8 @@
       const vis = candles.slice(startIdx, endIdx);
       const visMa = {};
       for (const m of MA_CONFIG) visMa[m.period] = maMap[m.period].slice(startIdx, endIdx);
-      const visJhn = jhnFull.slice(startIdx, endIdx);
+      const visJhnShort = jhnShortFull.slice(startIdx, endIdx);
+      const visJhnLong = jhnLongFull.slice(startIdx, endIdx);
 
       const padL = w < 520 ? 54 : 66;
       const padR = 10;
@@ -2451,8 +2494,9 @@
           }
         }
       }
-      if (jhnMaEnabled) {
-        for (const val of visJhn) {
+      for (const [en, arr] of [[jhnShortEnabled, visJhnShort], [jhnLongEnabled, visJhnLong]]) {
+        if (!en) continue;
+        for (const val of arr) {
           if (val !== null) {
             if (val > pMax) pMax = val;
             if (val < pMin) pMin = val;
@@ -2545,13 +2589,14 @@
           maHtml += `<polyline fill="none" stroke="${m.color}" stroke-width="1.35" points="${pts.join(' ')}" />`;
         }
       }
-      if (jhnMaEnabled) {
+      for (const [en, arr, col] of [[jhnShortEnabled, visJhnShort, '#ec4899'], [jhnLongEnabled, visJhnLong, '#22d3ee']]) {
+        if (!en) continue;
         const jPts = [];
-        visJhn.forEach((val, i) => {
+        arr.forEach((val, i) => {
           if (val !== null) jPts.push(`${xAt(i).toFixed(1)},${yAt(val).toFixed(1)}`);
         });
         if (jPts.length >= 2) {
-          maHtml += `<polyline fill="none" stroke="#ec4899" stroke-width="2.1" points="${jPts.join(' ')}" />`;
+          maHtml += `<polyline fill="none" stroke="${col}" stroke-width="2.0" points="${jPts.join(' ')}" />`;
         }
       }
 
@@ -2569,21 +2614,25 @@
         const maParts = MA_CONFIG.filter(m => enabledMas[m.period] && visMa[m.period][idx] !== null)
           .map(m => `<span style="color:${m.color};">MA${m.period}:${fmtNum(visMa[m.period][idx], dec)}</span>`)
           .join(' ');
-        const jVal = visJhn[idx];
+        const jSVal = visJhnShort[idx];
+        const jLVal = visJhnLong[idx];
         let jRuleTag = '';
-        if (jVal !== null) {
+        if (jSVal !== null) {
           const prevC2 = idx > 0 ? vis[idx - 1] : null;
-          const prevJ = idx > 0 ? visJhn[idx - 1] : null;
-          if (c.close >= jVal) {
-            jRuleTag = (prevC2 && prevJ && prevC2.close < prevJ) ? '站上觀察' : '多頭生命線之上';
+          const prevJ = idx > 0 ? visJhnShort[idx - 1] : null;
+          if (c.close >= jSVal) {
+            jRuleTag = (prevC2 && prevJ && prevC2.close < prevJ) ? '站上短線觀察' : '站穩短線之上';
           } else {
-            jRuleTag = (prevC2 && c.low >= prevC2.low) ? '未破前低(留意假跌破)' : '二日法則跌破之下';
+            jRuleTag = (prevC2 && c.low >= prevC2.low) ? '未破前低(留意假跌破)' : '二日法則跌破短線';
           }
         }
-        const jPart = (jhnMaEnabled && jVal !== null)
-          ? ` <span style="color:#ec4899;font-weight:700;">金唬男${jhnPeriod}MA:${fmtNum(jVal, dec)}(${jRuleTag})</span>`
+        const jSPart = (jhnShortEnabled && jSVal !== null)
+          ? ` <span style="color:#ec4899;font-weight:700;">金唬短${jhnShortN}:${fmtNum(jSVal, dec)}(${jRuleTag})</span>`
           : '';
-        tip.innerHTML = `${c.time} ｜ 開:${fmtNum(c.open, dec)} 高:${fmtNum(c.high, dec)} 低:${fmtNum(c.low, dec)} 收:<b style="color:${c.close >= c.open ? '#f43f5e' : '#10b981'}">${fmtNum(c.close, dec)}</b> (${chg >= 0 ? '+' : ''}${fmtNum(chgPct, 2)}%) ｜ 量:${fmtVolShort(c.volume)}${(maParts || jPart) ? '<br>' + maParts + jPart : ''}`;
+        const jLPart = (jhnLongEnabled && jLVal !== null)
+          ? ` <span style="color:#22d3ee;font-weight:700;">金唬長${jhnLongN}:${fmtNum(jLVal, dec)}</span>`
+          : '';
+        tip.innerHTML = `${c.time} ｜ 開:${fmtNum(c.open, dec)} 高:${fmtNum(c.high, dec)} 低:${fmtNum(c.low, dec)} 收:<b style="color:${c.close >= c.open ? '#f43f5e' : '#10b981'}">${fmtNum(c.close, dec)}</b> (${chg >= 0 ? '+' : ''}${fmtNum(chgPct, 2)}%) ｜ 量:${fmtVolShort(c.volume)}${(maParts || jSPart || jLPart) ? '<br>' + maParts + jSPart + jLPart : ''}`;
       };
       updateTip(vis.length - 1);
 
