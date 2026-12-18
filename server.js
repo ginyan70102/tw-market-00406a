@@ -1071,6 +1071,8 @@ async function getEtf00406aNav() {
 
   const mktPrice = (ctbc.ok && ctbc.marketPrice) ? Number(ctbc.marketPrice) : (c00406?.ok ? Number(c00406.price) : null);
   const mktPrevClose = (c00406?.ok && c00406.prevClose != null) ? Number(c00406.prevClose) : null;
+  const mktHigh = (c00406?.ok && c00406.dayHigh != null) ? Number(c00406.dayHigh) : null;
+  const mktLow = (c00406?.ok && c00406.dayLow != null) ? Number(c00406.dayLow) : null;
   const mktChange = (mktPrice != null && mktPrevClose != null)
     ? Number((mktPrice - mktPrevClose).toFixed(2))
     : (c00406?.ok ? c00406.change : null);
@@ -1086,6 +1088,8 @@ async function getEtf00406aNav() {
     units,
     marketPrice: mktPrice,
     prevMarketPrice: mktPrevClose,
+    marketHigh: mktHigh,
+    marketLow: mktLow,
     marketChange: mktChange,
     marketChangePct: mktChangePct,
     stockTotalValue: Math.round(totalStockCurVal),
