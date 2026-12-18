@@ -1050,6 +1050,7 @@ async function getEtf00406aNav() {
   let optEstPnl = 0;
   let optWeightedDeltaSum = 0;
   let optAbsContracts = 0;
+  const optDetails = [];
 
   for (const o of cons.options || []) {
     const cNum = Number(o.contracts);
@@ -1061,9 +1062,22 @@ async function getEtf00406aNav() {
     const effDelta = /賣權|Put/.test(o.type)
       ? -1 * Math.min(0.95, Math.max(0.1, baseDelta - txfPctMove * 0.045))
       : Math.min(0.95, Math.max(0.1, baseDelta + txfPctMove * 0.045));
-    optEstPnl += cNum * 50 * effDelta * txfChg;
+    const onePnl = cNum * 50 * effDelta * txfChg;
+    const oneNavImp = units > 0 ? (onePnl / units) : 0;
+    optEstPnl += onePnl;
     optWeightedDeltaSum += absC * Math.abs(effDelta);
     optAbsContracts += absC;
+    optDetails.push({
+      code: o.code,
+      name: o.name,
+      month: o.month,
+      contracts: o.contracts,
+      type: o.type,
+      weight: o.weight,
+      effDelta: Number(Math.abs(effDelta).toFixed(2)),
+      estPnl: Math.round(onePnl),
+      estNavImpact: Number(oneNavImp.toFixed(4)),
+    });
   }
   const callEffDelta = optAbsContracts > 0 ? optWeightedDeltaSum / optAbsContracts : 0.55;
   const optEstNavImpact = optEstPnl / units;
@@ -1121,7 +1135,7 @@ async function getEtf00406aNav() {
     estNavChangePct,
     estNavHigh: global.etf00406aNavStats.estHigh,
     estNavLow: global.etf00406aNavStats.estLow,
-    options: cons.options,
+    options: optDetails,
     ctbc,
     diffVsCtbc: ctbc.ok ? Number((ctbc.officialNav - estNav).toFixed(4)) : null,
     stocks: stockRows,

@@ -1862,7 +1862,16 @@
         `;
 
         const optHtml = (Array.isArray(d.options) && d.options.length > 0)
-          ? d.options.map(o => `<div>${o.name} (${o.month} ${o.type})：<b class="${dirClass(o.contracts)}">${fmtNum(o.contracts, 0)} 口</b>（權重 ${fmtNum(o.weight, 2)}%）</div>`).join('')
+          ? d.options.map(o => {
+              const oImp = Number(o.estNavImpact || 0);
+              const oPnl = Number(o.estPnl || 0);
+              const oCls = dirClass(oImp);
+              const oDelta = (o.effDelta !== undefined && o.effDelta !== null) ? fmtNum(o.effDelta, 2) : fmtNum(d.optEffDelta || 0.55, 2);
+              return `<div style="margin-bottom:5px;">
+                <div>${o.name} (${o.month} ${o.type})：<b class="${dirClass(o.contracts)}">${fmtNum(o.contracts, 0)} 口</b>（權重 ${fmtNum(o.weight, 2)}%）</div>
+                <div style="font-size:0.73rem;color:var(--muted);padding-left:8px;">└ 動態Delta≈${oDelta} ｜ 推算：<b class="${oCls}">${oImp >= 0 ? '+' : ''}${fmtNum(oImp, 4)} 元/股</b>（${oPnl >= 0 ? '+' : ''}${fmtNum(oPnl / 1e8, 2)} 億）</div>
+              </div>`;
+            }).join('')
           : '<div>目前無選擇權部位</div>';
 
         const stockImpactCls = dirClass(d.stockNavImpact);
@@ -1885,7 +1894,7 @@
             <div style="color:var(--muted);margin-bottom:4px;">🛡️ 選擇權部位（權利金空單／避險）</div>
             ${optHtml}
             <div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.08);">
-              <div>推算影響 (動態Delta≈${fmtNum(d.optEffDelta || 0.55, 2)})：<b class="${optEstCls}">${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)} 元/股</b>（${d.optEstPnl >= 0 ? '+' : ''}${fmtNum(d.optEstPnl / 1e8, 2)} 億）</div>
+              <div>選擇權合計推算 (加權Delta≈${fmtNum(d.optEffDelta || 0.55, 2)})：<b class="${optEstCls}">${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)} 元/股</b>（${d.optEstPnl >= 0 ? '+' : ''}${fmtNum(d.optEstPnl / 1e8, 2)} 億）</div>
               <div>中信反推差值 (官方−股−期)：<b class="${optImpCls}">${d.optImpliedByCtbc !== null ? ((d.optImpliedByCtbc >= 0 ? '+' : '') + fmtNum(d.optImpliedByCtbc, 4) + ' 元/股') : '--'}</b></div>
             </div>
           </div>
