@@ -2557,10 +2557,21 @@
       return out;
     }
 
-    function fmtVolShort(v) {
-      if (v >= 1e8) return (v / 1e8).toFixed(2) + '億';
-      if (v >= 1e4) return Math.round(v / 1e4) + '萬';
-      return String(Math.round(v));
+    function fmtVolShort(v, sym) {
+      if (!v || v <= 0) return '0';
+      const s = (sym || currentChartSym || '').toUpperCase();
+      if (s.endsWith('.TW') || s.endsWith('.TWO')) {
+        const lots = v / 1000;
+        if (lots >= 100000) return (lots / 10000).toFixed(1) + '萬張';
+        return Math.round(lots).toLocaleString('en-US') + '張';
+      }
+      if (s === 'TAIEX' || s === 'OTC' || s === 'TXF') {
+        if (v >= 1e4) return Math.round(v / 1e4).toLocaleString('en-US') + '萬';
+        return Math.round(v).toLocaleString('en-US');
+      }
+      if (v >= 1e8) return (v / 1e8).toFixed(2) + '億股';
+      if (v >= 1e4) return Math.round(v / 1e4) + '萬股';
+      return Math.round(v) + '股';
     }
 
     function renderChartData(data) {
@@ -2775,8 +2786,8 @@
 
       // Volume Y-axis labels
       const volAxisHtml = vMax > 0 ? `
-        <text x="${padL - 6}" y="${(volTop + 9).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="9.5" font-family="Cascadia Mono, monospace">${fmtVolShort(vMax)}</text>
-        <text x="${padL - 6}" y="${(volTop + volDrawH * 0.55).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="9.5" font-family="Cascadia Mono, monospace">${fmtVolShort(vMax * 0.5)}</text>
+        <text x="${padL - 6}" y="${(volTop + 9).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="9.5" font-family="Cascadia Mono, monospace">${fmtVolShort(vMax, currentChartSym)}</text>
+        <text x="${padL - 6}" y="${(volTop + volDrawH * 0.55).toFixed(1)}" text-anchor="end" fill="#8a97aa" font-size="9.5" font-family="Cascadia Mono, monospace">${fmtVolShort(vMax * 0.5, currentChartSym)}</text>
       ` : `<text x="${padL + 6}" y="${(volTop + 14).toFixed(1)}" fill="#64748b" font-size="10">成交量暫無即時分筆（切換個股或盤後顯示）</text>`;
 
       const updateTip = idx => {
@@ -2823,7 +2834,7 @@
         const jLPart = (jhnLongEnabled && jLVal !== null)
           ? ` <span style="color:#22d3ee;font-weight:700;">金唬長${jhnLongN}:${fmtNum(jLVal, dec)}</span>`
           : '';
-        tip.innerHTML = `${c.time} ｜ 開:${fmtNum(c.open, dec)} 高:${fmtNum(c.high, dec)} 低:${fmtNum(c.low, dec)} 收:<b style="color:${c.close >= c.open ? '#f43f5e' : '#10b981'}">${fmtNum(c.close, dec)}</b> (${chg >= 0 ? '+' : ''}${fmtNum(chgPct, 2)}%) ｜ 量:${fmtVolShort(c.volume)}${(maParts || jSPart || jLPart) ? '<br>' + maParts + jSPart + jLPart : ''}`;
+        tip.innerHTML = `${c.time} ｜ 開:${fmtNum(c.open, dec)} 高:${fmtNum(c.high, dec)} 低:${fmtNum(c.low, dec)} 收:<b style="color:${c.close >= c.open ? '#f43f5e' : '#10b981'}">${fmtNum(c.close, dec)}</b> (${chg >= 0 ? '+' : ''}${fmtNum(chgPct, 2)}%) ｜ 量:${fmtVolShort(c.volume, currentChartSym)}${(maParts || jSPart || jLPart) ? '<br>' + maParts + jSPart + jLPart : ''}`;
       };
       updateTip(vis.length - 1);
 
