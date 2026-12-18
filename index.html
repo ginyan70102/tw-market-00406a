@@ -1206,6 +1206,36 @@
     </div>
     <section class="heatmap-grid" id="heatmapGrid"></section>
 
+    <!-- Post-close Breakout Scanner from Top 10 Heatmap Sectors -->
+    <div class="section-bar" style="margin-top:22px;">
+      <div class="section-title">🎯 前 10 強類股突破均線選股（由下往上蓄勢突破生命線 Top 10 · 點擊看K線）</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="breakoutMeta" style="font-size:0.74rem;color:var(--muted);">收盤後自動篩選前 10 強類股</span>
+        <button id="breakoutScanBtn" onclick="fetchBreakoutScan(true)" style="padding:4px 10px;font-size:0.76rem;">🔍 立即掃描</button>
+      </div>
+    </div>
+    <section class="watchlist-panel" style="margin-bottom:22px;">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>代號 / 名稱</th>
+              <th>所屬強勢類股</th>
+              <th class="num">現價</th>
+              <th class="num">漲跌幅</th>
+              <th class="num">金唬男短均線</th>
+              <th class="num">距均線</th>
+              <th class="num">量比</th>
+              <th class="num">明日買點 (+1%~1.5%)</th>
+            </tr>
+          </thead>
+          <tbody id="breakoutTableBody">
+            <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">正在掃描前 10 強類股個股均線位置...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- Watchlist with Tabs & Portfolio P&L -->
     <div class="section-bar">
       <div class="section-title">自選股分頁與庫存損益試算（拖曳列可調整順序・點擊看走勢）</div>
@@ -3315,8 +3345,50 @@
     renderTabsBar();
     updateSortHeaders();
     updateGlobalClocks();
+    async function fetchBreakoutScan(force = false) {
+      const btn = document.getElementById('breakoutScanBtn');
+      const meta = document.getElementById('breakoutMeta');
+      const body = document.getElementById('breakoutTableBody');
+      if (btn) { btn.disabled = true; btn.textContent = '掃描中...'; }
+      try {
+        const res = await fetch('/api/breakout-scan');
+        const d = await res.json();
+        if (!d.ok || !Array.isArray(d.picks) || d.picks.length === 0) {
+          body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">目前前 10 強類股中暫無符合「由下往上準備突破均線」的標的</td></tr>';
+          if (meta) meta.textContent = `掃描完成 (${d.updatedAt || '--'})`;
+          return;
+        }
+        if (meta) meta.textContent = `更新 ${d.updatedAt} ｜ 取自前 10 強類股（共篩出 ${d.picks.length} 檔）`;
+        body.innerHTML = d.picks.map(p => {
+          const cls = dirClass(p.change);
+          const distCls = p.distPct >= 0 ? 'is-up' : 'is-flat';
+          const volColor = p.volRatio >= 1.2 ? 'var(--up)' : 'var(--silver)';
+          return `
+            <tr onclick="openChart('${p.symbol}', '${p.symbol} ${p.name}')">
+              <td>
+                <div class="stock-sym">${p.symbol}</div>
+                <div class="stock-name">${p.name}</div>
+              </td>
+              <td><span class="badge" style="color:var(--gold);border-color:rgba(226,194,117,0.35);background:rgba(226,194,117,0.08);">${p.sectorName}</span></td>
+              <td class="num ${cls}" style="font-weight:800;">${fmtNum(p.price, 2)}</td>
+              <td class="num"><span class="badge ${cls}">${p.changePct > 0 ? '+' : ''}${fmtNum(p.changePct, 2)}%</span></td>
+              <td class="num" style="color:#ec4899;font-weight:700;">短${p.jhnShortN}MA: ${fmtNum(p.maVal, 2)}</td>
+              <td class="num ${distCls}" style="font-weight:700;">${p.distPct >= 0 ? '+' : ''}${fmtNum(p.distPct, 2)}%</td>
+              <td class="num" style="color:${volColor};font-weight:700;">${fmtNum(p.volRatio, 2)}x</td>
+              <td class="num" style="color:var(--accent);font-weight:700;">${fmtNum(p.buyTriggerLow, 2)} ~ ${fmtNum(p.buyTriggerHigh, 2)}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch {
+        body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--warn);padding:18px;">掃描失敗，請稍後重試</td></tr>';
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔍 立即掃描'; }
+      }
+    }
+
     fetchAll();
     fetchBriefing();
+    fetchBreakoutScan();
     syncDailyConstituents();
   </script>
 </body>

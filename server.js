@@ -1218,6 +1218,148 @@ async function getSectorStocks(code, name = '') {
   return { ok: true, code, name, totalInSector, stocks: sortedStocks };
 }
 
+let breakoutCache = null;
+let breakoutCacheTime = 0;
+
+async function getBreakoutScan() {
+  if (breakoutCache && Date.now() - breakoutCacheTime < 10 * 60 * 1000) return breakoutCache;
+  const heatmap = await getSectorHeatmap();
+  if (!heatmap || heatmap.length === 0) return { ok: false, error: '無法取得類股熱力圖資料' };
+  const topSectors = heatmap.slice().sort((a, b) => (b.changePct || 0) - (a.changePct || 0)).slice(0, 10);
+
+  if (!twListedCompanies || Date.now() - twListedCompaniesTime >= 6 * 3600 * 1000) {
+    try {
+      const arr = await fetchJson('https://openapi.twse.com.tw/v1/opendata/t187ap03_L', {}, 8000);
+      if (Array.isArray(arr) && arr.length > 100) {
+        twListedCompanies = arr;
+        twListedCompaniesTime = Date.now();
+      }
+    } catch {}
+  }
+  if (!twListedCompanies) return { ok: false, error: '無法取得證交所產業分類清單' };
+
+  const seen = new Set();
+  const candList = [];
+  for (const sec of topSectors) {
+    const indCode = sec.code.replace(/^T/, '');
+    const targetCodes = indCode === '13' ? new Set(['13','24','25','26','27','28','29','30','31']) : new Set([indCode]);
+    const matched = twListedCompanies
+      .filter(r => targetCodes.has(String(r['產業別'] || '').trim()))
+      .sort((a, b) => (Number(b['實收資本額'] || 0) - Number(a['實收資本額'] || 0)))
+      .slice(0, 6);
+    for (const m of matched) {
+      const sym = `${String(m['公司代號']).trim()}.TW`;
+      if (!seen.has(sym)) {
+        seen.add(sym);
+        candList.push({ symbol: sym, name: String(m['公司簡稱'] || ''), sectorCode: sec.code, sectorName: sec.name, sectorPct: Number(sec.changePct || 0) });
+      }
+    }
+  }
+
+  const quotes = await getWatchlistOnly(candList.map(c => c.symbol));
+  const qMap = new Map();
+  for (const q of quotes) if (q && q.ok) qMap.set(q.symbol, q);
+
+  const filteredCands = candList
+    .filter(c => {
+      const q = qMap.get(c.symbol);
+      return q && q.changePct >= -0.5 && q.price > 5;
+    })
+    .sort((a, b) => (qMap.get(b.symbol).changePct - qMap.get(a.symbol).changePct))
+    .slice(0, 35);
+
+  const chartResults = await Promise.all(filteredCands.map(async c => {
+    try {
+      const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(c.symbol)}?interval=1d&range=6mo`, {}, 5500);
+      const r = j.chart.result[0];
+      const ts = r.timestamp || [];
+      const q = r.indicators?.quote?.[0] || {};
+      const closes = [], opens = [], lows = [], vols = [];
+      for (let i = 0; i < ts.length; i++) {
+        if (q.close?.[i] == null) continue;
+        const cv = Number(q.close[i]);
+        closes.push(cv);
+        opens.push(q.open?.[i] != null ? Number(q.open[i]) : cv);
+        lows.push(q.low?.[i] != null ? Number(q.low[i]) : cv);
+        vols.push(q.volume?.[i] != null ? Number(q.volume[i]) : 0);
+      }
+      const len = closes.length;
+      if (len < 35) return null;
+
+      let bestN = 20, bestScore = -Infinity;
+      for (let n = 12; n <= Math.min(30, len - 6); n++) {
+        const sma = new Array(len).fill(0);
+        let sum = 0;
+        for (let i = 0; i < len; i++) {
+          sum += closes[i];
+          if (i >= n) sum -= closes[i - n];
+          if (i >= n - 1) sma[i] = sum / n;
+        }
+        let score = (n >= 16 && n <= 25) ? 2.0 : 0;
+        let inPos = false, entry = 0;
+        for (let i = n + 1; i < len; i++) {
+          const m = sma[i], pm = sma[i - 1];
+          if (!m || !pm) continue;
+          const pctA = ((closes[i] - m) / m) * 100;
+          if (!inPos && pctA >= 1.0 && closes[i - 1] <= pm * 1.01) {
+            inPos = true; entry = closes[i];
+          } else if (!inPos && closes[i - 1] < pm && lows[i] >= lows[i - 1] && closes[i] >= opens[i]) {
+            inPos = true; entry = closes[i]; score += 0.5;
+          } else if (inPos && (pctA <= -1.0 || (closes[i - 1] < pm && lows[i] < lows[i - 1] && closes[i] < m))) {
+            score += ((closes[i] - entry) / entry) * 100 * 0.2;
+            inPos = false;
+          }
+        }
+        if (inPos && entry > 0) score += ((closes[len - 1] - entry) / entry) * 100 * 0.2;
+        if (score > bestScore) { bestScore = score; bestN = n; }
+      }
+
+      const lastIdx = len - 1;
+      let maSum = 0, prevMaSum = 0;
+      for (let k = lastIdx - bestN + 1; k <= lastIdx; k++) maSum += closes[k];
+      for (let k = lastIdx - bestN; k <= lastIdx - 1; k++) prevMaSum += closes[k];
+      const maVal = maSum / bestN;
+      const prevMaVal = prevMaSum / bestN;
+      const curClose = closes[lastIdx], prevClose = closes[lastIdx - 1], curOpen = opens[lastIdx];
+      const distPct = ((curClose - maVal) / maVal) * 100;
+      const prevDistPct = ((prevClose - prevMaVal) / prevMaVal) * 100;
+
+      let vSum = 0;
+      for (let k = Math.max(0, lastIdx - 19); k <= lastIdx; k++) vSum += vols[k];
+      const avgVol20 = vSum / Math.min(20, len);
+      const volRatio = avgVol20 > 0 ? vols[lastIdx] / avgVol20 : 1;
+
+      const isRisingFromBelow = curClose > prevClose && curClose >= curOpen * 0.995 && prevDistPct <= 0.5 && distPct >= -4.5 && distPct <= 1.2;
+      const qt = qMap.get(c.symbol);
+      let fitScore = 100 - Math.abs(distPct - 0.2) * 12 + Math.min(2.5, volRatio) * 8 + qt.changePct * 2 + c.sectorPct * 1.5;
+      if (!isRisingFromBelow) {
+        if (curClose > prevClose && distPct >= -6.0 && distPct <= 1.8) fitScore -= 30;
+        else return null;
+      }
+
+      return {
+        symbol: c.symbol, name: c.name, sectorCode: c.code || c.sectorCode, sectorName: c.sectorName,
+        price: qt.price, change: qt.change, changePct: qt.changePct, volume: qt.volume, volUnit: qt.volUnit,
+        jhnShortN: bestN, maVal: Number(maVal.toFixed(2)), distPct: Number(distPct.toFixed(2)),
+        volRatio: Number(volRatio.toFixed(2)),
+        buyTriggerLow: Number((maVal * 1.01).toFixed(2)), buyTriggerHigh: Number((maVal * 1.015).toFixed(2)),
+        statusTag: distPct >= 0 ? '剛站上均線 (待+1%確認)' : '由下往上蓄勢突破',
+        score: Number(fitScore.toFixed(2)),
+      };
+    } catch { return null; }
+  }));
+
+  const picks = chartResults.filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 10);
+  breakoutCache = {
+    ok: true,
+    updatedAt: getTwDateParts().fullStr,
+    topSectors: topSectors.map(s => ({ code: s.code, name: s.name, changePct: s.changePct })),
+    picks,
+  };
+  breakoutCacheTime = Date.now();
+  return breakoutCache;
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -1251,6 +1393,8 @@ const server = http.createServer(async (req, res) => {
       const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
       if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
       sendJson(res, 200, await fetchSingleQuote(sym));
+    } else if (pathname === '/api/breakout-scan') {
+      sendJson(res, 200, await getBreakoutScan());
     } else if (pathname === '/api/sector') {
       const code = (urlObj.searchParams.get('code') || '').trim().toUpperCase();
       const sname = urlObj.searchParams.get('name') || '';
