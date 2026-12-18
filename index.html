@@ -1325,6 +1325,11 @@
         <span class="ma-pill active" data-ma="10" onclick="toggleMa(10, this)"><span class="ma-dot" style="background:#f59e0b;"></span>10</span>
         <span class="ma-pill active" data-ma="20" onclick="toggleMa(20, this)"><span class="ma-dot" style="background:#c084fc;"></span>20</span>
         <span class="ma-pill active" data-ma="60" onclick="toggleMa(60, this)"><span class="ma-dot" style="background:#e2c275;"></span>60</span>
+        <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
+          <button onclick="zoomChart(1.4)" title="拉遠看更大時間跨幅" style="padding:2px 8px;font-size:0.74rem;">🔍 −</button>
+          <button onclick="zoomChart(0.7)" title="放大看細節" style="padding:2px 8px;font-size:0.74rem;">🔍 ＋</button>
+          <button onclick="resetChartView()" title="回到最新位置" style="padding:2px 8px;font-size:0.74rem;">最新</button>
+        </span>
       </div>
       <div class="chart-tooltip" id="chartTooltip">移動滑鼠或手指滑動可檢視開高低收、成交量與均線</div>
       <div class="chart-stage">
@@ -2201,6 +2206,23 @@
       return { 5: true, 10: true, 20: true, 60: true };
     })();
     let lastChartData = null;
+    let chartViewCount = null;
+    let chartOffset = 0;
+
+    function zoomChart(factor) {
+      if (!lastChartData || !Array.isArray(lastChartData.candles) || lastChartData.candles.length < 2) return;
+      const total = lastChartData.candles.length;
+      const cur = chartViewCount || (window.innerWidth < 520 ? 52 : 90);
+      chartViewCount = Math.max(20, Math.min(total, Math.round(cur * factor)));
+      chartOffset = Math.max(0, Math.min(total - chartViewCount, chartOffset));
+      renderChartData(lastChartData);
+    }
+
+    function resetChartView() {
+      chartViewCount = null;
+      chartOffset = 0;
+      if (lastChartData) renderChartData(lastChartData);
+    }
 
     function syncMaPills() {
       document.querySelectorAll('#maToggleBar .ma-pill').forEach(el => {
@@ -2223,6 +2245,8 @@
       document.getElementById('modalTitle').textContent = `${title} (${symbol})`;
       document.querySelectorAll('#rangeBtns .range-btn').forEach(b => b.classList.toggle('active', b.dataset.tf === '1d'));
       syncMaPills();
+      chartViewCount = null;
+      chartOffset = 0;
       document.getElementById('chartModal').classList.add('open');
       loadModalChart();
     }
@@ -2233,6 +2257,8 @@
 
     function changeChartTf(tf, btn) {
       currentChartRange = tf;
+      chartViewCount = null;
+      chartOffset = 0;
       document.querySelectorAll('#rangeBtns .range-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       loadModalChart();
@@ -2297,11 +2323,15 @@
       const maMap = {};
       for (const m of MA_CONFIG) maMap[m.period] = calcSmaSeries(candles, m.period);
 
-      const maxVisible = w < 520 ? 52 : 90;
-      const startIdx = Math.max(0, candles.length - maxVisible);
-      const vis = candles.slice(startIdx);
+      const defaultVisible = w < 520 ? 52 : 90;
+      const visCount = Math.max(20, Math.min(candles.length, chartViewCount || defaultVisible));
+      const maxOffset = Math.max(0, candles.length - visCount);
+      chartOffset = Math.max(0, Math.min(maxOffset, chartOffset));
+      const endIdx = candles.length - chartOffset;
+      const startIdx = Math.max(0, endIdx - visCount);
+      const vis = candles.slice(startIdx, endIdx);
       const visMa = {};
-      for (const m of MA_CONFIG) visMa[m.period] = maMap[m.period].slice(startIdx);
+      for (const m of MA_CONFIG) visMa[m.period] = maMap[m.period].slice(startIdx, endIdx);
 
       const padL = w < 520 ? 54 : 66;
       const padR = 10;
@@ -2461,9 +2491,66 @@
         }
         updateTip(idx);
       };
-      svg.onmousemove = e => handlePointer(e.clientX);
+
+      let panStartX = null;
+      let panStartOffset = 0;
+      let didPan = false;
+      svg.style.cursor = 'grab';
+      svg.style.touchAction = 'none';
+
+      svg.onmousedown = e => {
+        panStartX = e.clientX;
+        panStartOffset = chartOffset;
+        didPan = false;
+        svg.style.cursor = 'grabbing';
+      };
+      window.onmouseup = () => {
+        panStartX = null;
+        svg.style.cursor = 'grab';
+      };
+      svg.onmousemove = e => {
+        if (panStartX !== null) {
+          const dx = e.clientX - panStartX;
+          if (Math.abs(dx) > 3) didPan = true;
+          const barsDelta = Math.round(dx / Math.max(3, step));
+          const nextOff = Math.max(0, Math.min(maxOffset, panStartOffset + barsDelta));
+          if (nextOff !== chartOffset) {
+            chartOffset = nextOff;
+            renderChartData(data);
+          }
+          return;
+        }
+        handlePointer(e.clientX);
+      };
+      svg.onwheel = e => {
+        e.preventDefault();
+        zoomChart(e.deltaY > 0 ? 1.25 : 0.8);
+      };
+      svg.ontouchstart = e => {
+        if (e.touches && e.touches.length === 1) {
+          panStartX = e.touches[0].clientX;
+          panStartOffset = chartOffset;
+          didPan = false;
+        }
+      };
       svg.ontouchmove = e => {
-        if (e.touches && e.touches[0]) handlePointer(e.touches[0].clientX);
+        if (e.touches && e.touches.length === 1 && panStartX !== null) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - panStartX;
+          if (Math.abs(dx) > 5) didPan = true;
+          const barsDelta = Math.round(dx / Math.max(3, step));
+          const nextOff = Math.max(0, Math.min(maxOffset, panStartOffset + barsDelta));
+          if (nextOff !== chartOffset) {
+            chartOffset = nextOff;
+            renderChartData(data);
+          }
+        }
+      };
+      svg.ontouchend = e => {
+        if (!didPan && e.changedTouches && e.changedTouches[0]) {
+          handlePointer(e.changedTouches[0].clientX);
+        }
+        panStartX = null;
       };
     }
 
