@@ -2208,6 +2208,7 @@
     let lastChartData = null;
     let chartViewCount = null;
     let chartOffset = 0;
+    let chartDragState = { startX: null, startOffset: 0, didPan: false, step: 6, maxOffset: 0, padL: 60, w: 780, visLen: 0, updateTip: null, xAt: null };
 
     function zoomChart(factor) {
       if (!lastChartData || !Array.isArray(lastChartData.candles) || lastChartData.candles.length < 2) return;
@@ -2480,79 +2481,94 @@
         <line id="crosshairX" x1="0" y1="${padT}" x2="0" y2="${volBottom}" stroke="rgba(226,194,117,0.6)" stroke-dasharray="4 4" visibility="hidden" />
       `;
 
-      const handlePointer = clientX => {
-        const r = svg.getBoundingClientRect();
-        const relX = ((clientX - r.left) / r.width) * w;
-        const idx = Math.max(0, Math.min(vis.length - 1, Math.floor((relX - padL) / step)));
-        const line = document.getElementById('crosshairX');
-        if (line) {
-          const cx = xAt(idx);
-          line.setAttribute('x1', cx); line.setAttribute('x2', cx); line.setAttribute('visibility', 'visible');
-        }
-        updateTip(idx);
-      };
+      chartDragState.step = step;
+      chartDragState.maxOffset = maxOffset;
+      chartDragState.padL = padL;
+      chartDragState.w = w;
+      chartDragState.visLen = vis.length;
+      chartDragState.updateTip = updateTip;
+      chartDragState.xAt = xAt;
+    }
 
-      let panStartX = null;
-      let panStartOffset = 0;
-      let didPan = false;
+    (function bindChartInteractions() {
+      const svg = document.getElementById('modalChartSvg');
+      if (!svg || svg.dataset.bound) return;
+      svg.dataset.bound = '1';
       svg.style.cursor = 'grab';
       svg.style.touchAction = 'none';
 
-      svg.onmousedown = e => {
-        panStartX = e.clientX;
-        panStartOffset = chartOffset;
-        didPan = false;
+      const handlePointer = clientX => {
+        if (!chartDragState.visLen || !chartDragState.updateTip || !chartDragState.xAt) return;
+        const r = svg.getBoundingClientRect();
+        const relX = ((clientX - r.left) / r.width) * chartDragState.w;
+        const idx = Math.max(0, Math.min(chartDragState.visLen - 1, Math.floor((relX - chartDragState.padL) / chartDragState.step)));
+        const line = document.getElementById('crosshairX');
+        if (line) {
+          const cx = chartDragState.xAt(idx);
+          line.setAttribute('x1', cx); line.setAttribute('x2', cx); line.setAttribute('visibility', 'visible');
+        }
+        chartDragState.updateTip(idx);
+      };
+
+      svg.addEventListener('mousedown', e => {
+        chartDragState.startX = e.clientX;
+        chartDragState.startOffset = chartOffset;
+        chartDragState.didPan = false;
         svg.style.cursor = 'grabbing';
-      };
-      window.onmouseup = () => {
-        panStartX = null;
-        svg.style.cursor = 'grab';
-      };
-      svg.onmousemove = e => {
-        if (panStartX !== null) {
-          const dx = e.clientX - panStartX;
-          if (Math.abs(dx) > 3) didPan = true;
-          const barsDelta = Math.round(dx / Math.max(3, step));
-          const nextOff = Math.max(0, Math.min(maxOffset, panStartOffset + barsDelta));
+      });
+      window.addEventListener('mouseup', () => {
+        if (chartDragState.startX !== null) {
+          chartDragState.startX = null;
+          svg.style.cursor = 'grab';
+        }
+      });
+      window.addEventListener('mousemove', e => {
+        if (chartDragState.startX !== null && lastChartData) {
+          const dx = e.clientX - chartDragState.startX;
+          if (Math.abs(dx) > 3) chartDragState.didPan = true;
+          const barsDelta = Math.round(dx / Math.max(2, chartDragState.step));
+          const nextOff = Math.max(0, Math.min(chartDragState.maxOffset, chartDragState.startOffset + barsDelta));
           if (nextOff !== chartOffset) {
             chartOffset = nextOff;
-            renderChartData(data);
+            renderChartData(lastChartData);
           }
-          return;
         }
-        handlePointer(e.clientX);
-      };
-      svg.onwheel = e => {
+      });
+      svg.addEventListener('mousemove', e => {
+        if (chartDragState.startX === null) handlePointer(e.clientX);
+      });
+      svg.addEventListener('wheel', e => {
         e.preventDefault();
         zoomChart(e.deltaY > 0 ? 1.25 : 0.8);
-      };
-      svg.ontouchstart = e => {
+      }, { passive: false });
+
+      svg.addEventListener('touchstart', e => {
         if (e.touches && e.touches.length === 1) {
-          panStartX = e.touches[0].clientX;
-          panStartOffset = chartOffset;
-          didPan = false;
+          chartDragState.startX = e.touches[0].clientX;
+          chartDragState.startOffset = chartOffset;
+          chartDragState.didPan = false;
         }
-      };
-      svg.ontouchmove = e => {
-        if (e.touches && e.touches.length === 1 && panStartX !== null) {
+      }, { passive: true });
+      svg.addEventListener('touchmove', e => {
+        if (e.touches && e.touches.length === 1 && chartDragState.startX !== null && lastChartData) {
           e.preventDefault();
-          const dx = e.touches[0].clientX - panStartX;
-          if (Math.abs(dx) > 5) didPan = true;
-          const barsDelta = Math.round(dx / Math.max(3, step));
-          const nextOff = Math.max(0, Math.min(maxOffset, panStartOffset + barsDelta));
+          const dx = e.touches[0].clientX - chartDragState.startX;
+          if (Math.abs(dx) > 5) chartDragState.didPan = true;
+          const barsDelta = Math.round(dx / Math.max(2, chartDragState.step));
+          const nextOff = Math.max(0, Math.min(chartDragState.maxOffset, chartDragState.startOffset + barsDelta));
           if (nextOff !== chartOffset) {
             chartOffset = nextOff;
-            renderChartData(data);
+            renderChartData(lastChartData);
           }
         }
-      };
-      svg.ontouchend = e => {
-        if (!didPan && e.changedTouches && e.changedTouches[0]) {
+      }, { passive: false });
+      svg.addEventListener('touchend', e => {
+        if (!chartDragState.didPan && e.changedTouches && e.changedTouches[0]) {
           handlePointer(e.changedTouches[0].clientX);
         }
-        panStartX = null;
-      };
-    }
+        chartDragState.startX = null;
+      });
+    })();
 
     async function loadModalChart() {
       const svg = document.getElementById('modalChartSvg');
