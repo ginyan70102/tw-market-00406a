@@ -1080,6 +1080,16 @@ async function getEtf00406aNav() {
     ? Number((((mktPrice - mktPrevClose) / mktPrevClose) * 100).toFixed(2))
     : (c00406?.ok ? c00406.changePct : null);
 
+  const estNavRounded = Number(estNav.toFixed(4));
+  const estNavChange = Number((estNavRounded - baseNav).toFixed(4));
+  const estNavChangePct = baseNav > 0 ? Number((((estNavRounded - baseNav) / baseNav) * 100).toFixed(2)) : 0;
+  if (!global.etf00406aNavStats || global.etf00406aNavStats.date !== todayStr) {
+    global.etf00406aNavStats = { date: todayStr, estHigh: estNavRounded, estLow: estNavRounded };
+  } else {
+    if (estNavRounded > global.etf00406aNavStats.estHigh) global.etf00406aNavStats.estHigh = estNavRounded;
+    if (estNavRounded < global.etf00406aNavStats.estLow) global.etf00406aNavStats.estLow = estNavRounded;
+  }
+
   const resObj = {
     ok: true,
     updatedAt: getTwDateParts().fullStr,
@@ -1106,7 +1116,11 @@ async function getEtf00406aNav() {
     optEstNavImpact: Number(optEstNavImpact.toFixed(4)),
     optEffDelta: Number(callEffDelta.toFixed(2)),
     optImpliedByCtbc: ctbc.ok ? Number((ctbc.officialNav - (baseNav + stockNavImpact + futNavImpact)).toFixed(4)) : null,
-    estNav: Number(estNav.toFixed(4)),
+    estNav: estNavRounded,
+    estNavChange,
+    estNavChangePct,
+    estNavHigh: global.etf00406aNavStats.estHigh,
+    estNavLow: global.etf00406aNavStats.estLow,
     options: cons.options,
     ctbc,
     diffVsCtbc: ctbc.ok ? Number((ctbc.officialNav - estNav).toFixed(4)) : null,

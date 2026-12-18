@@ -1814,6 +1814,24 @@
         const mktChgText = (mktChg !== null && mktChgPct !== null)
           ? `${mktChg > 0 ? '+' : ''}${fmtNum(mktChg, 2)} (${mktChgPct > 0 ? '+' : ''}${fmtNum(mktChgPct, 2)}%)`
           : '--';
+        const estChg = (d.estNavChange !== undefined && d.estNavChange !== null) ? d.estNavChange : (d.estNav - d.baseNav);
+        const estChgPct = (d.estNavChangePct !== undefined && d.estNavChangePct !== null)
+          ? d.estNavChangePct
+          : (d.baseNav > 0 ? ((d.estNav - d.baseNav) / d.baseNav) * 100 : 0);
+        const estChgText = `${estChg > 0 ? '+' : ''}${fmtNum(estChg, 4)} (${estChgPct > 0 ? '+' : ''}${fmtNum(estChgPct, 2)}%)`;
+        const navDayKey = (d.updatedAt || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+        let navRange = { date: navDayKey, high: d.estNav, low: d.estNav };
+        try {
+          const savedRange = JSON.parse(localStorage.getItem('etf00406a_nav_range') || 'null');
+          if (savedRange && savedRange.date === navDayKey) {
+            navRange.high = Math.max(Number(savedRange.high) || d.estNav, d.estNavHigh || d.estNav, d.estNav);
+            navRange.low = Math.min(Number(savedRange.low) || d.estNav, d.estNavLow || d.estNav, d.estNav);
+          } else {
+            navRange.high = Math.max(d.estNavHigh || d.estNav, d.estNav);
+            navRange.low = Math.min(d.estNavLow || d.estNav, d.estNav);
+          }
+          localStorage.setItem('etf00406a_nav_range', JSON.stringify(navRange));
+        } catch {}
         document.getElementById('etfNavMeta').textContent = `持股基準日 ${d.holdingsDate} ｜ 中信更新 ${ctbc.ok ? (ctbc.date + ' ' + ctbc.time) : '--'}`;
 
         document.getElementById('etfNavKpis').innerHTML = `
@@ -1826,6 +1844,8 @@
             <div class="etf-kpi-label">試算預估淨值（股＋期＋權推算）</div>
             <div class="etf-kpi-val ${estCls}">${fmtNum(d.estNav, 4)}</div>
             <div class="etf-kpi-sub">股 ${d.stockNavImpact >= 0 ? '+' : ''}${fmtNum(d.stockNavImpact, 4)} / 期 ${d.futNavImpact >= 0 ? '+' : ''}${fmtNum(d.futNavImpact, 4)} / 權 ${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)}</div>
+            <div class="etf-kpi-sub">淨值漲跌 <span class="${estCls}" style="font-weight:700;">${estChgText}</span></div>
+            <div class="etf-kpi-sub">最高 ${fmtNum(navRange.high, 4)} ｜ 最低 ${fmtNum(navRange.low, 4)}</div>
           </div>
           <div class="etf-kpi">
             <div class="etf-kpi-label">中信官方即時預估淨值</div>
