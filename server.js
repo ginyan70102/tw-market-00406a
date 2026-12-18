@@ -6,6 +6,7 @@ const PORT = parseInt(process.env.PORT || '8765', 10);
 const DIR = __dirname;
 const VIX_CACHE_FILE = path.join(DIR, 'vix_cache.json');
 const CONS_CACHE_FILE = path.join(DIR, 'constituents_cache.json');
+const BREAKOUT_HISTORY_FILE = path.join(DIR, 'breakout_history.json');
 
 const quoteCache = new Map();
 let vixCache = loadJsonSafe(VIX_CACHE_FILE);
@@ -1356,11 +1357,100 @@ async function getBreakoutScan() {
   }));
 
   const picks = chartResults.filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 10);
+
+  // 讀取與結算每日 10 檔勝率紀錄
+  let histList = loadJsonSafe(BREAKOUT_HISTORY_FILE);
+  if (!Array.isArray(histList)) histList = [];
+
+  const tw = getTwDateParts();
+  const twNow = tw.hhmm;
+  const isWeekend = tw.dow === 0 || tw.dow === 6;
+  const isAfterClose = isWeekend || twNow >= 1330;
+  const todayStr = tw.dateStr;
+  let tradeDate = todayStr;
+  if (tw.dow === 6 || tw.dow === 0) {
+    const d = new Date(Date.now() + 8 * 3600 * 1000);
+    d.setUTCDate(d.getUTCDate() - (tw.dow === 6 ? 1 : 2));
+    tradeDate = d.toISOString().slice(0, 10);
+  }
+
+  const unsettled = histList.filter(r => r && !r.settled && r.date < tradeDate);
+  if (unsettled.length > 0) {
+    const settleSyms = [...new Set(unsettled.flatMap(r => (r.picks || []).map(p => p.symbol)))];
+    const symBars = new Map();
+    await Promise.all(settleSyms.map(async sym => {
+      try {
+        const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=1mo`, {}, 5000);
+        const r0 = j.chart.result[0];
+        const ts0 = r0.timestamp || [], cl0 = r0.indicators?.quote?.[0]?.close || [];
+        const bars = [];
+        for (let k = 0; k < ts0.length; k++) {
+          if (cl0[k] == null) continue;
+          bars.push({ date: formatUnixToTw(ts0[k]).slice(0, 10), close: Number(cl0[k]) });
+        }
+        symBars.set(sym, bars);
+      } catch {}
+    }));
+
+    for (const rec of unsettled) {
+      let wins = 0, settledCount = 0;
+      for (const pk of rec.picks || []) {
+        const bars = symBars.get(pk.symbol);
+        if (!bars) continue;
+        const nextBar = bars.find(b => b.date > rec.date);
+        if (nextBar) {
+          if (nextBar.date === todayStr && !isAfterClose) continue;
+          const nc = Number(nextBar.close.toFixed(2));
+          const pp = Number(pk.pickPrice);
+          const isWin = nc > pp;
+          pk.nextDate = nextBar.date;
+          pk.nextClose = nc;
+          pk.nextPct = pp > 0 ? Number((((nc - pp) / pp) * 100).toFixed(2)) : 0;
+          pk.win = isWin;
+          settledCount++;
+          if (isWin) wins++;
+        }
+      }
+      if (settledCount > 0) {
+        rec.settled = true;
+        rec.wins = wins;
+        rec.total = settledCount;
+        rec.winRate = Number(((wins / settledCount) * 100).toFixed(1));
+      }
+    }
+  }
+
+  const hasToday = histList.some(r => r && r.date === tradeDate);
+  if (isAfterClose && !hasToday && picks.length > 0) {
+    histList.unshift({
+      date: tradeDate,
+      settled: false,
+      wins: 0,
+      total: picks.length,
+      winRate: null,
+      picks: picks.map(p => ({
+        symbol: p.symbol, name: p.name, sectorName: p.sectorName,
+        pickPrice: p.price, jhnShortN: p.jhnShortN, maVal: p.maVal,
+        nextDate: null, nextClose: null, nextPct: null, win: null,
+      })),
+    });
+  }
+
+  const sortedHist = histList.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
+  saveJsonSafe(BREAKOUT_HISTORY_FILE, sortedHist);
+
+  const settledDays = sortedHist.filter(r => r.settled);
+  const totWins = settledDays.reduce((s, r) => s + Number(r.wins || 0), 0);
+  const totPicks = settledDays.reduce((s, r) => s + Number(r.total || 0), 0);
+  const overallWinRate = totPicks > 0 ? Number(((totWins / totPicks) * 100).toFixed(1)) : null;
+
   breakoutCache = {
     ok: true,
-    updatedAt: getTwDateParts().fullStr,
+    updatedAt: tw.fullStr,
     topSectors: topSectors.map(s => ({ code: s.code, name: s.name, changePct: s.changePct })),
     picks,
+    stats: { totalDays: sortedHist.length, settledDays: settledDays.length, totalPicks: totPicks, totalWins: totWins, overallWinRate },
+    history: sortedHist.slice(0, 15),
   };
   breakoutCacheTime = Date.now();
   return breakoutCache;
