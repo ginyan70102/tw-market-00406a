@@ -2264,6 +2264,13 @@
       const lookStart = Math.max(2, len - lookbackBars);
       const pivotsLow = [];
       const pivotsHigh = [];
+      const volMa = new Array(len).fill(0);
+      let vSum = 0;
+      for (let i = 0; i < len; i++) {
+        vSum += (candles[i].volume || 0);
+        if (i >= 20) vSum -= (candles[i - 20].volume || 0);
+        volMa[i] = i >= 19 ? (vSum / 20) : (vSum / (i + 1));
+      }
       for (let i = lookStart; i < len - 2; i++) {
         if (candles[i].low <= candles[i - 1].low && candles[i].low <= candles[i - 2].low &&
             candles[i].low <= candles[i + 1].low && candles[i].low <= candles[i + 2].low) {
@@ -2285,7 +2292,10 @@
           const m = sma[idx];
           if (!m) continue;
           const dist = Math.abs(candles[idx].low - m) / m;
-          if (candles[idx].low <= m * 1.02 && candles[idx].close >= m * 0.985) score += 3.2;
+          const volRatio = volMa[idx] > 0 ? (candles[idx].volume / volMa[idx]) : 1;
+          if (candles[idx].low <= m * 1.02 && candles[idx].close >= m * 0.985) {
+            score += 3.2 + (volRatio <= 0.95 ? 1.0 : 0); // 回測均線有守且量縮更佳
+          }
           if (dist < 0.014) score += 2.2;
         }
         for (const idx of pivotsHigh) {
@@ -2295,19 +2305,39 @@
           if (candles[idx].high >= m * 0.98 && candles[idx].close <= m * 1.015) score += 2.4;
           if (dist < 0.014) score += 1.6;
         }
-        let inPos = false, entry = 0, retSum = 0, trades = 0;
+        // 二日法則 ＋ 反二日法則 ＋ 量能確認回測
+        let inPos = false, entry = 0, retSum = 0, trades = 0, anti2Bonus = 0;
         for (let i = Math.max(n + 1, lookStart); i < len; i++) {
           const m = sma[i], pm = sma[i - 1];
           if (!m || !pm) continue;
-          if (!inPos && candles[i].close > m && candles[i - 1].close > pm) {
-            inPos = true; entry = candles[i].close; trades++;
-          } else if (inPos && candles[i].close < m && candles[i].low < candles[i - 1].low) {
-            retSum += ((candles[i].close - entry) / entry) * 100;
+          const c = candles[i], pc = candles[i - 1];
+          const volRatio = volMa[i] > 0 ? (c.volume / volMa[i]) : 1;
+          const isHighVol = volRatio >= 1.15;
+          // 1) 正二日法則突破：連兩日站上且今日過前高（帶量加分）
+          const bull2Day = c.close > m && pc.close > pm && c.high > pc.high;
+          // 2) 反二日法則(假跌破)：昨日跌破均線，今日未破昨低且止跌回穩/站回
+          const antiBear2Day = pc.close < pm && c.low >= pc.low && (c.close >= c.open || c.close >= m);
+          // 3) 正二日法則跌破：昨日跌破均線，今日再破昨低且仍在均線下
+          const bear2Day = pc.close < pm && c.low < pc.low && c.close < m;
+          // 4) 反二日法則(假突破)：昨日突破均線，今日未過昨高且跌回均線下
+          const antiBull2Day = pc.close > pm && c.high <= pc.high && c.close < m;
+
+          if (!inPos && (bull2Day || antiBear2Day)) {
+            inPos = true;
+            entry = c.close;
+            trades++;
+            if (isHighVol) anti2Bonus += 0.5;
+            if (antiBear2Day) anti2Bonus += 0.6;
+          } else if (inPos && (bear2Day || antiBull2Day)) {
+            const trRet = ((c.close - entry) / entry) * 100;
+            retSum += trRet;
+            if (trRet > 0) anti2Bonus += 0.5;
+            if (isHighVol && bear2Day) anti2Bonus += 0.4;
             inPos = false;
           }
         }
         if (inPos && entry > 0) retSum += ((candles[len - 1].close - entry) / entry) * 100;
-        score += retSum * 0.14 - trades * 0.45;
+        score += retSum * 0.14 - trades * 0.4 + anti2Bonus;
         if (score > bestScore) { bestScore = score; bestN = n; }
       }
       return bestN;
@@ -2620,10 +2650,28 @@
         if (jSVal !== null) {
           const prevC2 = idx > 0 ? vis[idx - 1] : null;
           const prevJ = idx > 0 ? visJhnShort[idx - 1] : null;
-          if (c.close >= jSVal) {
-            jRuleTag = (prevC2 && prevJ && prevC2.close < prevJ) ? '站上短線觀察' : '站穩短線之上';
+          let avgV = 0, cntV = 0;
+          for (let k = Math.max(0, idx - 19); k <= idx; k++) { avgV += (vis[k].volume || 0); cntV++; }
+          avgV = cntV > 0 ? avgV / cntV : 0;
+          const volTag = (avgV > 0 && c.volume >= avgV * 1.15) ? '帶量' : ((avgV > 0 && c.volume <= avgV * 0.85) ? '量縮' : '');
+          if (prevC2 && prevJ !== null) {
+            if (prevC2.close < prevJ && c.low >= prevC2.low) {
+              jRuleTag = `反二日假跌破·未破低${volTag ? '(' + volTag + ')' : ''}`;
+            } else if (prevC2.close > prevJ && c.high <= prevC2.high && c.close < jSVal) {
+              jRuleTag = `反二日假突破·未過高${volTag ? '(' + volTag + ')' : ''}`;
+            } else if (prevC2.close > prevJ && c.close > jSVal && c.high > prevC2.high) {
+              jRuleTag = `二日突破確認${volTag ? '(' + volTag + ')' : ''}`;
+            } else if (prevC2.close < prevJ && c.close < jSVal && c.low < prevC2.low) {
+              jRuleTag = `二日跌破確認${volTag ? '(' + volTag + ')' : ''}`;
+            } else if (c.close >= jSVal && prevC2.close < prevJ) {
+              jRuleTag = `剛站上短線·看明日過高`;
+            } else if (c.close < jSVal && prevC2.close >= prevJ) {
+              jRuleTag = `剛跌破短線·看明日破低`;
+            } else {
+              jRuleTag = c.close >= jSVal ? '站穩短線之上' : '位於短線之下';
+            }
           } else {
-            jRuleTag = (prevC2 && c.low >= prevC2.low) ? '未破前低(留意假跌破)' : '二日法則跌破短線';
+            jRuleTag = c.close >= jSVal ? '站穩短線之上' : '位於短線之下';
           }
         }
         const jSPart = (jhnShortEnabled && jSVal !== null)
