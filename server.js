@@ -1186,6 +1186,38 @@ async function getEtf00406aNav() {
   return resObj;
 }
 
+let twListedCompanies = null;
+let twListedCompaniesTime = 0;
+
+async function getSectorStocks(code, name = '') {
+  if (!twListedCompanies || Date.now() - twListedCompaniesTime >= 6 * 3600 * 1000) {
+    try {
+      const arr = await fetchJson('https://openapi.twse.com.tw/v1/opendata/t187ap03_L', {}, 8000);
+      if (Array.isArray(arr) && arr.length > 100) {
+        twListedCompanies = arr;
+        twListedCompaniesTime = Date.now();
+      }
+    } catch {}
+  }
+  if (!twListedCompanies) return { ok: false, error: '無法取得證交所產業分類清單' };
+
+  const indCode = code.replace(/^T/, '');
+  const targetCodes = indCode === '13' ? new Set(['13','24','25','26','27','28','29','30','31']) : new Set([indCode]);
+  const matched = twListedCompanies.filter(r => targetCodes.has(String(r['產業別'] || '').trim()));
+  const totalInSector = matched.length;
+  if (totalInSector === 0) return { ok: true, code, name, totalInSector: 0, stocks: [] };
+
+  const topSyms = matched
+    .slice()
+    .sort((a, b) => (Number(b['實收資本額'] || 0) - Number(a['實收資本額'] || 0)))
+    .slice(0, 45)
+    .map(r => `${String(r['公司代號']).trim()}.TW`);
+
+  const stocks = await getWatchlistOnly(topSyms);
+  const sortedStocks = stocks.filter(s => s && s.ok).sort((a, b) => (b.changePct ?? -999) - (a.changePct ?? -999));
+  return { ok: true, code, name, totalInSector, stocks: sortedStocks };
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -1219,6 +1251,11 @@ const server = http.createServer(async (req, res) => {
       const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
       if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
       sendJson(res, 200, await fetchSingleQuote(sym));
+    } else if (pathname === '/api/sector') {
+      const code = (urlObj.searchParams.get('code') || '').trim().toUpperCase();
+      const sname = urlObj.searchParams.get('name') || '';
+      if (!code) return sendJson(res, 400, { ok: false, error: 'Missing code' });
+      sendJson(res, 200, await getSectorStocks(code, sname));
     } else if (pathname === '/api/chart') {
       const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
       const range = urlObj.searchParams.get('range') || '1d';

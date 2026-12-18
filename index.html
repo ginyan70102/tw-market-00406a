@@ -1202,7 +1202,7 @@
 
     <!-- Taiwan Sector Heatmap -->
     <div class="section-bar">
-      <div class="section-title">台股類股強弱熱力圖（依即時漲跌幅由強到弱排列）</div>
+      <div class="section-title">台股類股強弱熱力圖（依即時漲跌幅由強到弱排列 · 點擊類股看個股）</div>
     </div>
     <section class="heatmap-grid" id="heatmapGrid"></section>
 
@@ -1319,6 +1319,36 @@
     <footer>
       資料來源：臺灣證券交易所 (TWSE)、臺灣期貨交易所 (TAIFEX)、Yahoo Finance 即時行情 API（僅供參考，實際交易以券商與交易所為準）
     </footer>
+  </div>
+
+  <!-- Sector Stocks Modal -->
+  <div class="modal-backdrop" id="sectorModal" onclick="if(event.target===this) closeSectorModal()">
+    <div class="modal-box" style="max-width:820px;max-height:86vh;display:flex;flex-direction:column;">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="sectorModalTitle">類股成分股</div>
+          <div style="font-size:0.75rem;color:var(--muted);margin-top:2px;" id="sectorModalSub">載入中...</div>
+        </div>
+        <button onclick="closeSectorModal()" style="padding:4px 10px;font-size:0.78rem;">✕ 關閉</button>
+      </div>
+      <div class="table-wrap" style="overflow-y:auto;flex:1;">
+        <table>
+          <thead>
+            <tr>
+              <th>代號 / 名稱</th>
+              <th>狀態</th>
+              <th class="num">即時成交價</th>
+              <th class="num">漲跌</th>
+              <th class="num">漲跌幅</th>
+              <th class="num">成交量</th>
+            </tr>
+          </thead>
+          <tbody id="sectorModalBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">載入類股個股報價中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
   <!-- Interactive Chart Modal -->
@@ -1824,7 +1854,7 @@
 
         const sign = pct > 0 ? '+' : '';
         return `
-          <div class="heat-tile" style="background:${bg};cursor:default;">
+          <div class="heat-tile" style="background:${bg};cursor:pointer;" onclick="openSectorModal('${item.code}', '${item.name}')">
             <div class="heat-name">${item.name}</div>
             <div class="heat-code">${item.code}</div>
             <div class="heat-pct">${sign}${fmtNum(pct, 2)}%</div>
@@ -1832,6 +1862,51 @@
           </div>
         `;
       }).join('');
+    }
+
+    function closeSectorModal() {
+      document.getElementById('sectorModal').classList.remove('open');
+    }
+
+    async function openSectorModal(code, name) {
+      document.getElementById('sectorModalTitle').textContent = `${name} (${code}) — 類股相關個股`;
+      document.getElementById('sectorModalSub').textContent = '依股本規模前 45 大上市代表股 · 即時漲跌幅由強到弱排列（點擊個股可看K線）';
+      const body = document.getElementById('sectorModalBody');
+      body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">載入類股個股報價中...</td></tr>';
+      document.getElementById('sectorModal').classList.add('open');
+      try {
+        const res = await fetch(`/api/sector?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}`);
+        const d = await res.json();
+        if (!d.ok || !Array.isArray(d.stocks) || d.stocks.length === 0) {
+          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">目前查無該類股個股報價</td></tr>';
+          return;
+        }
+        document.getElementById('sectorModalSub').textContent = `共 ${d.totalInSector} 檔上市同類股 · 顯示前 ${d.stocks.length} 檔代表股即時報價（點擊個股可看K線）`;
+        body.innerHTML = d.stocks.map(s => {
+          const cls = dirClass(s.change);
+          const dec = s.price < 10 ? 3 : 2;
+          const isLimitUp = s.isLimitUp === true || s.changePct >= 9.5;
+          const isLimitDown = s.isLimitDown === true || s.changePct <= -9.5;
+          const limitCls = isLimitUp ? 'limit-up' : (isLimitDown ? 'limit-down' : '');
+          const limitTag = isLimitUp ? ' 漲停' : (isLimitDown ? ' 跌停' : '');
+          const stateCls = (s.state === '盤中') ? 'state-live' : ((s.state === '盤前試撮' || s.state === '收盤試撮') ? 'state-pre' : 'state-closed');
+          return `
+            <tr onclick="openChart('${s.symbol}', '${s.symbol} ${s.name}')">
+              <td>
+                <div class="stock-sym">${s.symbol}</div>
+                <div class="stock-name">${s.name}</div>
+              </td>
+              <td><span class="state-pill ${stateCls}">${s.state || '--'}</span></td>
+              <td class="num ${cls}" style="font-weight:800;">${fmtNum(s.price, dec)}</td>
+              <td class="num ${cls}">${s.change > 0 ? '+' : ''}${fmtNum(s.change, dec)}</td>
+              <td class="num"><span class="badge ${cls} ${limitCls}">${s.changePct > 0 ? '+' : ''}${fmtNum(s.changePct, 2)}%${limitTag}</span></td>
+              <td class="num" style="color:var(--silver);">${fmtVol(s.volume, s.volUnit)}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--warn);padding:24px;">載入失敗，請稍後再試</td></tr>';
+      }
     }
 
     /* Tabs & Portfolio Watchlist */
