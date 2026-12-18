@@ -1058,11 +1058,22 @@ async function getEtf00406aNav() {
       ctbcCacheTime = Date.now();
     }
   }
+  const c00406 = cnyesMap['TWS:00406A:STOCK']
+    ? parseCnyesItem(cnyesMap['TWS:00406A:STOCK'], '00406A.TW', '00406A.TW')
+    : null;
   if (!ctbc.ok && ctbcCache) ctbc = ctbcCache;
-  else if (!ctbc.ok && cnyesMap['TWS:00406A:STOCK']) {
-    const c00406 = parseCnyesItem(cnyesMap['TWS:00406A:STOCK'], '00406A.TW', '00406A.TW');
-    if (c00406?.ok) ctbc.marketPrice = c00406.price;
+  else if (!ctbc.ok && c00406?.ok) {
+    ctbc.marketPrice = c00406.price;
   }
+
+  const mktPrice = (ctbc.ok && ctbc.marketPrice) ? Number(ctbc.marketPrice) : (c00406?.ok ? Number(c00406.price) : null);
+  const mktPrevClose = (c00406?.ok && c00406.prevClose != null) ? Number(c00406.prevClose) : null;
+  const mktChange = (mktPrice != null && mktPrevClose != null)
+    ? Number((mktPrice - mktPrevClose).toFixed(2))
+    : (c00406?.ok ? c00406.change : null);
+  const mktChangePct = (mktPrice != null && mktPrevClose > 0)
+    ? Number((((mktPrice - mktPrevClose) / mktPrevClose) * 100).toFixed(2))
+    : (c00406?.ok ? c00406.changePct : null);
 
   const resObj = {
     ok: true,
@@ -1070,6 +1081,10 @@ async function getEtf00406aNav() {
     holdingsDate: cons.date,
     baseNav: Number(baseNav.toFixed(4)),
     units,
+    marketPrice: mktPrice,
+    prevMarketPrice: mktPrevClose,
+    marketChange: mktChange,
+    marketChangePct: mktChangePct,
     stockTotalValue: Math.round(totalStockCurVal),
     stockTotalPct: totalStockPrevVal > 0 ? Number(((totalStockPnl / totalStockPrevVal) * 100).toFixed(2)) : 0,
     stockPnl: Math.round(totalStockPnl),
