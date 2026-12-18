@@ -1073,12 +1073,12 @@ async function getEtf00406aNav() {
     };
   });
 
-  let txf = parseTaifexTxf(txf1, txf0);
-  if (cnyesMap['TWF:TXF:FUTURES']) {
+  let txf = parseTaifexTxf(txf1, null);
+  if (!txf.ok && cnyesMap['TWF:TXF:FUTURES']) {
     const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
-    if (cTxf?.ok && (!txf.ok || cTxf.marketTime > txf.marketTime)) txf = cTxf;
+    if (cTxf?.ok) txf = cTxf;
   }
-  txf = resolveFreshQuote('TXF', txf);
+  txf = resolveFreshQuote('TXF_DAY', txf);
 
   const futContracts = cons.futures?.[0]?.contracts || 0;
   const futWeight = cons.futures?.[0]?.weight || 0;
