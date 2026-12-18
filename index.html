@@ -618,6 +618,19 @@
       border-radius: 5px;
       font-size: 0.76rem;
     }
+    .section-toggle-btn {
+      padding: 3px 9px;
+      font-size: 0.74rem;
+      color: var(--silver);
+      border-radius: 6px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.14);
+      cursor: pointer;
+    }
+    .section-toggle-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .section-collapsed { display: none !important; }
+    .section-title.clickable-sec { cursor: pointer; user-select: none; }
+    .section-title.clickable-sec:hover { color: #fff; }
 
     /* Morning Briefing & News Section */
     .briefing-grid {
@@ -841,6 +854,7 @@
         </select>
         <span id="countdown" style="font-family:var(--mono);font-size:0.82rem;color:var(--gold);min-width:34px;font-weight:700;"></span>
         <button onclick="document.getElementById('newsSection').scrollIntoView({behavior:'smooth'})">📰 晨間簡報 &amp; 新聞</button>
+        <button id="toggleAllSecBtn" onclick="toggleAllSections()" title="一鍵收合或展開全部大項">▾ 全部收合</button>
         <button onclick="resetLayout()" title="還原預設卡片排序">重置排序</button>
         <button class="primary" id="refreshBtn" onclick="fetchAll()">立即更新</button>
       </div>
@@ -854,8 +868,11 @@
 
     <!-- Taiwan & TWD Section -->
     <div class="section-bar">
-      <div class="section-title">台股核心與匯率指標（點擊卡片看走勢・拖曳可調整順序）</div>
-      <span class="drag-hint">⠿ 拖曳卡片調整位置</span>
+      <div class="section-title clickable-sec" onclick="toggleSection('grid-tw')">台股核心與匯率指標（點擊卡片看走勢・拖曳可調整順序）</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="drag-hint">⠿ 拖曳卡片調整位置</span>
+        <button class="section-toggle-btn" data-sec-btn="grid-tw" onclick="toggleSection('grid-tw')">▾ 收合</button>
+      </div>
     </div>
     <section class="macro-grid" id="grid-tw" data-grid-key="tw">
       <!-- TAIEX Hero -->
@@ -988,8 +1005,11 @@
 
     <!-- International Markets Section -->
     <div class="section-bar">
-      <div class="section-title">國際市場與宏觀指標（日韓大盤・美股期指・美元・美債・原油・比特幣）</div>
-      <span class="drag-hint">⠿ 拖曳卡片調整位置</span>
+      <div class="section-title clickable-sec" onclick="toggleSection('grid-intl')">國際市場與宏觀指標（日韓大盤・美股期指・美元・美債・原油・比特幣）</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="drag-hint">⠿ 拖曳卡片調整位置</span>
+        <button class="section-toggle-btn" data-sec-btn="grid-intl" onclick="toggleSection('grid-intl')">▾ 收合</button>
+      </div>
     </div>
     <section class="macro-grid" id="grid-intl" data-grid-key="intl">
       <!-- Nasdaq Hero -->
@@ -1202,19 +1222,21 @@
 
     <!-- Taiwan Sector Heatmap -->
     <div class="section-bar">
-      <div class="section-title">台股類股強弱熱力圖（依即時漲跌幅由強到弱排列 · 點擊類股看個股）</div>
+      <div class="section-title clickable-sec" onclick="toggleSection('heatmapGrid')">台股類股強弱熱力圖（依即時漲跌幅由強到弱排列 · 點擊類股看個股）</div>
+      <button class="section-toggle-btn" data-sec-btn="heatmapGrid" onclick="toggleSection('heatmapGrid')">▾ 收合</button>
     </div>
     <section class="heatmap-grid" id="heatmapGrid"></section>
 
     <!-- Post-close Breakout Scanner from Top 10 Heatmap Sectors -->
     <div class="section-bar" style="margin-top:22px;">
-      <div class="section-title">🎯 前 10 強類股突破均線選股（由下往上蓄勢突破生命線 Top 10 · 點擊看K線）</div>
+      <div class="section-title clickable-sec" onclick="toggleSection('secBreakoutBody')">🎯 前 10 強類股突破均線選股（由下往上蓄勢突破生命線 Top 10 · 點擊看K線）</div>
       <div style="display:flex;align-items:center;gap:8px;">
         <span id="breakoutMeta" style="font-size:0.74rem;color:var(--muted);">收盤後自動篩選前 10 強類股</span>
         <button id="breakoutScanBtn" onclick="fetchBreakoutScan(true)" style="padding:4px 10px;font-size:0.76rem;">🔍 立即掃描</button>
+        <button class="section-toggle-btn" data-sec-btn="secBreakoutBody" onclick="toggleSection('secBreakoutBody')">▾ 收合</button>
       </div>
     </div>
-    <section class="watchlist-panel" style="margin-bottom:22px;">
+    <section class="watchlist-panel" id="secBreakoutBody" style="margin-bottom:22px;">
       <div class="table-wrap">
         <table>
           <thead>
@@ -1238,9 +1260,10 @@
 
     <!-- Watchlist with Tabs & Portfolio P&L -->
     <div class="section-bar">
-      <div class="section-title">自選股分頁與庫存損益試算（拖曳列可調整順序・點擊看走勢）</div>
+      <div class="section-title clickable-sec" onclick="toggleSection('secWatchlistBody')">自選股分頁與庫存損益試算（拖曳列可調整順序・點擊看走勢）</div>
+      <button class="section-toggle-btn" data-sec-btn="secWatchlistBody" onclick="toggleSection('secWatchlistBody')">▾ 收合</button>
     </div>
-    <section class="watchlist-panel">
+    <section class="watchlist-panel" id="secWatchlistBody">
       <div class="tabs-bar">
         <div class="tabs-list" id="tabsList"></div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -1309,10 +1332,13 @@
 
     <!-- Morning Briefing, TW Outlook & Financial News Section -->
     <div class="section-bar" id="newsSection" style="margin-top:26px;">
-      <div class="section-title">晨間美股總覽・財經新聞 &amp; 今日台股開盤推演</div>
-      <button onclick="fetchBriefing()" style="padding:5px 10px;font-size:0.76rem;">↻ 更新新聞簡報</button>
+      <div class="section-title clickable-sec" onclick="toggleSection('secBriefingBody')">晨間美股總覽・財經新聞 &amp; 今日台股開盤推演</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button onclick="fetchBriefing()" style="padding:5px 10px;font-size:0.76rem;">↻ 更新新聞簡報</button>
+        <button class="section-toggle-btn" data-sec-btn="secBriefingBody" onclick="toggleSection('secBriefingBody')">▾ 收合</button>
+      </div>
     </div>
-    <section class="briefing-grid">
+    <section class="briefing-grid" id="secBriefingBody">
       <div class="briefing-panel">
         <div style="font-size:0.86rem;font-weight:700;color:var(--silver);">前晚美股指數與台積電 ADR 表現</div>
         <div class="us-mini-grid" id="usMiniGrid">
@@ -2158,7 +2184,43 @@
       tabState.activeId = id;
       saveTabs();
       renderTabsBar();
-      fetchAll();
+      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+    let collapsedSections = (() => {
+      try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
+    })();
+
+    function applyCollapsedSections() {
+      let collapsedCount = 0;
+      SECTION_IDS.forEach(id => {
+        const sec = document.getElementById(id);
+        const btn = document.querySelector(`[data-sec-btn="${id}"]`);
+        const isCol = !!collapsedSections[id];
+        if (isCol) collapsedCount++;
+        if (sec) sec.classList.toggle('section-collapsed', isCol);
+        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+      });
+      const allBtn = document.getElementById('toggleAllSecBtn');
+      if (allBtn) {
+        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+      }
+    }
+
+    function toggleSection(id) {
+      collapsedSections[id] = !collapsedSections[id];
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    function toggleAllSections() {
+      const collapsedCount = SECTION_IDS.filter(id => collapsedSections[id]).length;
+      const shouldExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+      SECTION_IDS.forEach(id => { collapsedSections[id] = !shouldExpandAll; });
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    applyCollapsedSections();
+    fetchAll();
     }
 
     function deleteCurrentTab() {
@@ -2169,7 +2231,43 @@
       tabState.activeId = tabState.tabs[0].id;
       saveTabs();
       renderTabsBar();
-      fetchAll();
+      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+    let collapsedSections = (() => {
+      try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
+    })();
+
+    function applyCollapsedSections() {
+      let collapsedCount = 0;
+      SECTION_IDS.forEach(id => {
+        const sec = document.getElementById(id);
+        const btn = document.querySelector(`[data-sec-btn="${id}"]`);
+        const isCol = !!collapsedSections[id];
+        if (isCol) collapsedCount++;
+        if (sec) sec.classList.toggle('section-collapsed', isCol);
+        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+      });
+      const allBtn = document.getElementById('toggleAllSecBtn');
+      if (allBtn) {
+        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+      }
+    }
+
+    function toggleSection(id) {
+      collapsedSections[id] = !collapsedSections[id];
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    function toggleAllSections() {
+      const collapsedCount = SECTION_IDS.filter(id => collapsedSections[id]).length;
+      const shouldExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+      SECTION_IDS.forEach(id => { collapsedSections[id] = !shouldExpandAll; });
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    applyCollapsedSections();
+    fetchAll();
     }
 
     function updateHolding(sym, field, val) {
@@ -2325,7 +2423,43 @@
           const [moved] = tab.items.splice(fromIdx, 1);
           tab.items.splice(toIdx, 0, moved);
           saveTabs();
-          fetchAll();
+          const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+    let collapsedSections = (() => {
+      try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
+    })();
+
+    function applyCollapsedSections() {
+      let collapsedCount = 0;
+      SECTION_IDS.forEach(id => {
+        const sec = document.getElementById(id);
+        const btn = document.querySelector(`[data-sec-btn="${id}"]`);
+        const isCol = !!collapsedSections[id];
+        if (isCol) collapsedCount++;
+        if (sec) sec.classList.toggle('section-collapsed', isCol);
+        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+      });
+      const allBtn = document.getElementById('toggleAllSecBtn');
+      if (allBtn) {
+        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+      }
+    }
+
+    function toggleSection(id) {
+      collapsedSections[id] = !collapsedSections[id];
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    function toggleAllSections() {
+      const collapsedCount = SECTION_IDS.filter(id => collapsedSections[id]).length;
+      const shouldExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+      SECTION_IDS.forEach(id => { collapsedSections[id] = !shouldExpandAll; });
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    applyCollapsedSections();
+    fetchAll();
         });
       });
     }
@@ -3386,6 +3520,42 @@
       }
     }
 
+    const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+    let collapsedSections = (() => {
+      try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
+    })();
+
+    function applyCollapsedSections() {
+      let collapsedCount = 0;
+      SECTION_IDS.forEach(id => {
+        const sec = document.getElementById(id);
+        const btn = document.querySelector(`[data-sec-btn="${id}"]`);
+        const isCol = !!collapsedSections[id];
+        if (isCol) collapsedCount++;
+        if (sec) sec.classList.toggle('section-collapsed', isCol);
+        if (btn) btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
+      });
+      const allBtn = document.getElementById('toggleAllSecBtn');
+      if (allBtn) {
+        allBtn.textContent = (collapsedCount >= SECTION_IDS.length / 2) ? '▸ 全部展開' : '▾ 全部收合';
+      }
+    }
+
+    function toggleSection(id) {
+      collapsedSections[id] = !collapsedSections[id];
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    function toggleAllSections() {
+      const collapsedCount = SECTION_IDS.filter(id => collapsedSections[id]).length;
+      const shouldExpandAll = collapsedCount >= SECTION_IDS.length / 2;
+      SECTION_IDS.forEach(id => { collapsedSections[id] = !shouldExpandAll; });
+      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
+      applyCollapsedSections();
+    }
+
+    applyCollapsedSections();
     fetchAll();
     fetchBriefing();
     fetchBreakoutScan();
