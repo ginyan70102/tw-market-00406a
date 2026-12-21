@@ -707,6 +707,9 @@ async function getMarketParallel(stockSymbols) {
   }
   if (vix && vix.ok) vix.state = isVixLive ? '盤中' : '已收盤';
 
+  const hasEtf = stockSymbols.some(s => /^00\d{2,4}[A-Za-z]?/.test(s));
+  const etfNavMap = hasEtf ? await getAllEtfNavMap() : null;
+
   const stocks = stockSymbols.map(sym => {
     const m = sym.match(/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/);
     if (m) {
@@ -717,7 +720,13 @@ async function getMarketParallel(stockSymbols) {
       if (!parsed && wgMap) parsed = parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm);
       if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym);
       if (!parsed) parsed = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, sym);
-      return resolveFreshQuote(`STK:${sym}`, parsed, !isPreOpen, false) || { ok: false, symbol: sym, input: sym };
+      const out = resolveFreshQuote(`STK:${sym}`, parsed, !isPreOpen, false) || { ok: false, symbol: sym, input: sym };
+      if (out.ok && etfNavMap && etfNavMap.has(code)) {
+        const info = etfNavMap.get(code);
+        out.nav = info.nav;
+        out.premDiscPct = info.premDiscPct;
+      }
+      return out;
     }
     return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
   });
@@ -732,6 +741,37 @@ async function getMarketParallel(stockSymbols) {
   };
 }
 
+let allEtfNavMap = null;
+let allEtfNavMapTime = 0;
+
+async function getAllEtfNavMap() {
+  if (allEtfNavMap && Date.now() - allEtfNavMapTime < 25000) return allEtfNavMap;
+  try {
+    const j = await fetchJson(`https://mis.twse.com.tw/stock/data/all_etf.txt?_=${Date.now()}`, {
+      Referer: 'https://mis.twse.com.tw/stock/etf_nav.jsp?ex=tse',
+    }, 6000);
+    if (j?.a1) {
+      const map = new Map();
+      for (const grp of j.a1) {
+        for (const m of grp.msgArray || []) {
+          if (m.a && m.f) {
+            map.set(String(m.a), {
+              nav: Number(m.f),
+              premDiscPct: m.g != null && m.g !== '' ? Number(m.g) : 0,
+            });
+          }
+        }
+      }
+      if (map.size > 10) {
+        allEtfNavMap = map;
+        allEtfNavMapTime = Date.now();
+        return map;
+      }
+    }
+  } catch {}
+  return allEtfNavMap;
+}
+
 async function getWatchlistOnly(stockSymbols) {
   if (!stockSymbols.length) return [];
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
@@ -739,7 +779,8 @@ async function getWatchlistOnly(stockSymbols) {
   const isPreOpen = twNowCheck.isWeekday && twNowCheck.twNow >= 830 && twNowCheck.twNow < 900;
   const twSymbols = stockSymbols.filter(s => /^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
   const usStocks = stockSymbols.filter(s => !/^(\d{4,6}[A-Za-z]?)(\.(TW|TWO))?$/.test(s));
-  const [fbMaps, usEntries] = await Promise.all([
+  const hasEtf = stockSymbols.some(s => /^00\d{2,4}[A-Za-z]?/.test(s));
+  const [fbMaps, usEntries, etfNavMap] = await Promise.all([
     (wgMap && !isPreOpen) ? Promise.resolve({ twseMap: new Map(), cnyesMap: new Map() }) : fetchTwBatchFallback(twSymbols, false),
     Promise.all(
       usStocks.map(async sym => {
@@ -751,6 +792,7 @@ async function getWatchlistOnly(stockSymbols) {
         }
       })
     ),
+    hasEtf ? getAllEtfNavMap() : Promise.resolve(null),
   ]);
   const usMap = Object.fromEntries(usEntries);
 
@@ -764,7 +806,13 @@ async function getWatchlistOnly(stockSymbols) {
       if (!parsed && wgMap) parsed = parseWantGooItem(wgMap.get(code), `${code}.${sfx}`, sym, nm);
       if (!parsed) parsed = parseTwseItem(fbMaps.twseMap.get(code), `${code}.${sfx}`, sym);
       if (!parsed) parsed = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), `${code}.${sfx}`, sym);
-      return resolveFreshQuote(`STK:${sym}`, parsed, !isPreOpen, false) || { ok: false, symbol: sym, input: sym };
+      const out = resolveFreshQuote(`STK:${sym}`, parsed, !isPreOpen, false) || { ok: false, symbol: sym, input: sym };
+      if (out.ok && etfNavMap && etfNavMap.has(code)) {
+        const info = etfNavMap.get(code);
+        out.nav = info.nav;
+        out.premDiscPct = info.premDiscPct;
+      }
+      return out;
     }
     return resolveFreshQuote(`STK:${sym}`, usMap[sym], false, false) || { ok: false, symbol: sym, input: sym };
   });

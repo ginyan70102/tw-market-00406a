@@ -2405,7 +2405,10 @@
               ${etfMetaHtml}
             </td>
             <td><span class="state-pill ${stateCls}">${s.state || '--'}</span></td>
-            <td class="num ${cls} ${flashCls}" style="font-weight:800;font-size:0.98rem;">${fmtNum(s.price, dec)} <span style="font-size:0.68rem;color:var(--muted);font-weight:400;">${s.currency || ''}</span></td>
+            <td class="num ${cls} ${flashCls}" style="font-weight:800;font-size:0.98rem;">
+              <div>${fmtNum(s.price, dec)} <span style="font-size:0.68rem;color:var(--muted);font-weight:400;">${s.currency || ''}</span></div>
+              ${(s.nav !== undefined && s.nav !== null) ? `<div style="font-size:0.7rem;font-weight:600;color:var(--accent);margin-top:2px;">淨值 ${fmtNum(s.nav, s.nav < 20 ? 4 : 2)} <span class="${dirClass(s.premDiscPct || 0)}">(${(s.premDiscPct || 0) >= 0 ? '+' : ''}${fmtNum(s.premDiscPct || 0, 2)}%)</span></div>` : ''}
+            </td>
             <td class="num ${cls}">${s.change > 0 ? '+' : ''}${fmtNum(s.change, dec)}</td>
             <td class="num"><span class="badge ${cls} ${limitCls}">${s.changePct > 0 ? '+' : ''}${fmtNum(s.changePct, 2)}%${limitTag}</span></td>
             <td class="num" style="color:var(--silver);">${fmtVol(s.volume, s.volUnit)}</td>
