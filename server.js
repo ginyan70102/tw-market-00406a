@@ -7,6 +7,7 @@ const DIR = __dirname;
 const VIX_CACHE_FILE = path.join(DIR, 'vix_cache.json');
 const CONS_CACHE_FILE = path.join(DIR, 'constituents_cache.json');
 const BREAKOUT_HISTORY_FILE = path.join(DIR, 'breakout_history.json');
+const TXF_DAY_CACHE_FILE = path.join(DIR, 'txf_day_cache.json');
 
 const quoteCache = new Map();
 let vixCache = loadJsonSafe(VIX_CACHE_FILE);
@@ -480,6 +481,33 @@ function parseYahooJson(res, symbol, inputSymbol, maxSeries = 40) {
   } catch {
     return null;
   }
+}
+
+async function fetchTaifexDayReport() {
+  try {
+    const html = await fetchText('https://www.taifex.com.tw/cht/3/futDailyMarketReport', {}, 7000);
+    const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+    for (const r of rows) {
+      if (!/\bTX\b/.test(r)) continue;
+      const cells = [...r.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+        .map(m => m[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').replace(/\s+/g, ' ').trim());
+      if (cells.length >= 8 && cells[0] === 'TX' && /^\d/.test(cells[5])) {
+        const price = parseNumSafe(cells[5]);
+        const chg = parseNumSafe(cells[6].replace(/▲/g, '').replace(/▼/g, '-'));
+        const pct = parseNumSafe(cells[7].replace(/▲/g, '').replace(/▼/g, '-').replace(/%/g, ''));
+        return {
+          ok: true,
+          symbol: 'TXF',
+          price,
+          prevClose: price > 0 ? price - chg : price,
+          change: chg,
+          changePct: pct,
+          state: '已收盤',
+        };
+      }
+    }
+  } catch {}
+  return { ok: false };
 }
 
 function parseTaifexTxf(resp1, resp0) {
@@ -1140,7 +1168,19 @@ async function getEtf00406aNav() {
       const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
       if (cTxf?.ok) txf = cTxf;
     }
+    if (!txf.ok && twParts.hhmm >= 1345) {
+      const cachedTxf = loadJsonSafe(TXF_DAY_CACHE_FILE);
+      if (cachedTxf && cachedTxf.ok && cachedTxf.date === twParts.dateStr) {
+        txf = { ok: true, price: Number(cachedTxf.price), prevClose: Number(cachedTxf.prevClose), change: Number(cachedTxf.change), changePct: Number(cachedTxf.changePct), state: '已收盤' };
+      } else {
+        const rep = await fetchTaifexDayReport();
+        if (rep.ok) txf = rep;
+      }
+    }
     txf = resolveFreshQuote('TXF_DAY', txf);
+    if (txf && txf.ok) {
+      saveJsonSafe(TXF_DAY_CACHE_FILE, { ok: true, date: twParts.dateStr, price: txf.price, prevClose: txf.prevClose, change: txf.change, changePct: txf.changePct });
+    }
   }
 
   const futContracts = cons.futures?.[0]?.contracts || 0;
