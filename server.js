@@ -1088,6 +1088,10 @@ async function getEtf00406aNav() {
     txf = { ok: false };
   } else {
     txf = parseTaifexTxf(txf1, null);
+    if (!txf.ok && twParts.hhmm >= 845 && twParts.hhmm <= 1345 && cnyesMap['TWF:TXF:FUTURES']) {
+      const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
+      if (cTxf?.ok) txf = cTxf;
+    }
     txf = resolveFreshQuote('TXF_DAY', txf);
   }
 
