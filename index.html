@@ -1368,6 +1368,7 @@
       <div class="card"><div class="card-label">上市櫃融資 / 融券變化</div><div id="instCardMargin" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
       <div class="card"><div class="card-label">期貨多空單 (法人大台 ＋ 散戶小台)</div><div id="instCardFut" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
       <div class="card"><div class="card-label">選擇權多空情況 (三大法人 ＋ P/C比)</div><div id="instCardOpt" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
+      <div class="card" style="grid-column:1 / -1;"><div class="card-label">🧠 今日四大參與者心態判讀 &amp; 對未來盤勢影響</div><div id="instCardSentiment" style="font-size:0.82rem;color:var(--silver);line-height:1.65;">等待籌碼數據分析中...</div></div>
     </section>
 
     <div class="section-bar" id="newsSection" style="margin-top:26px;">
@@ -3771,6 +3772,78 @@
             <div style="font-family:var(--mono);font-size:0.76rem;">
               <div style="color:var(--accent);font-weight:700;font-family:inherit;">選擇權 P/C 未平倉比 ${pc.ok ? '(' + pc.date + ')' : ''}</div>
               ${pc.ok ? `<div>P/C 比：<b class="${pcCls}" style="font-size:0.86rem;">${fmtNum(pc.oiRatio, 2)}%</b>（賣權 ${Number(pc.putOi).toLocaleString('en-US')} / 買權 ${Number(pc.callOi).toLocaleString('en-US')}）</div>` : '<div>暫無資料</div>'}
+            </div>
+          `;
+        }
+
+        const cs = document.getElementById('instCardSentiment');
+        if (cs) {
+          const tw = d.twse3 || {}, tp = d.tpex3 || {};
+          const twm = d.twseMargin || {}, tpm = d.tpexMargin || {};
+          const ti = d.txfInst || {}, oi = d.txoInst || {};
+          const rm = d.retailMtx || {}, pc = d.pcRatio || {};
+
+          const fSpot = tw.ok ? tw.foreign : 0;
+          const fFut = ti.foreign ? ti.foreign.oiNet : 0;
+          const fOpt = oi.foreign ? oi.foreign.oiNet : 0;
+          const fStance = fSpot >= 80 && fFut <= -50000
+            ? '現貨大買搶權值、期貨留高空單鎖避險（偏多控風險）'
+            : (fSpot >= 50 && fFut > -40000 ? '現貨期貨同步偏多操作（積極做多）' : (fSpot <= -80 ? '現貨提款搭配期貨空單避險（偏空防禦）' : '現貨小幅調整、期權靈活避險（區間觀望）'));
+
+          const tSpot = (tw.ok ? tw.trust : 0) + (tp.ok ? tp.trust : 0);
+          const tFut = ti.trust ? ti.trust.oiNet : 0;
+          const tStance = tSpot >= 10 || tFut >= 50000
+            ? '內資買盤穩健、大台高水位多單護盤（中線偏多）'
+            : (tSpot <= -20 ? '內資逢高獲利調節（短線保守）' : '內資平穩換股操作（中性偏多）');
+
+          const dSpot = (tw.ok ? tw.dealer : 0) + (tp.ok ? tp.dealer : 0);
+          const dOpt = oi.dealer ? oi.dealer.oiNet : 0;
+          const dStance = dSpot >= 15 && dOpt >= 0
+            ? '上市櫃同步站買方且選擇權偏多（短線氣氛正向）'
+            : (dSpot <= -15 ? '短線逢高調節避險（謹慎操作）' : '短線高出低進靈活應對（中性看待）');
+
+          const rRatio = rm.ratioPct != null ? rm.ratioPct : 0;
+          const mChg = twm.ok ? twm.marginChg : 0;
+          const rStance = rRatio >= 15
+            ? `散戶小台追多偏熱 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，${mChg < 0 ? '雖融資有退場沉澱，但仍須防短線震盪洗盤' : '且融資同步增加，留意高檔籌碼凌亂'}`
+            : (rRatio <= -15 ? `散戶小台明顯做空 (${fmtNum(rRatio, 2)}%)，籌碼有利法人軋空上攻` : `散戶小台態度中性 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，籌碼相對安定`);
+
+          const totSpot = (tw.ok ? tw.total : 0) + (tp.ok ? tp.total : 0);
+          const pcVal = pc.ok ? pc.oiRatio : null;
+          let outlookTitle = '多空拉鋸・區間震盪';
+          let outlookCls = 'is-flat';
+          if (totSpot >= 100 && rRatio < 15) { outlookTitle = '法人買盤強勁・籌碼安定偏多'; outlookCls = 'is-up'; }
+          else if (totSpot >= 100 && rRatio >= 15) { outlookTitle = '權值有撐偏多・但防高檔急洗散戶小台'; outlookCls = 'is-up'; }
+          else if (totSpot <= -100) { outlookTitle = '法人提款偏空・保守守生命線為主'; outlookCls = 'is-down'; }
+
+          cs.innerHTML = `
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:10px;margin-bottom:10px;">
+              <div style="background:rgba(0,0,0,0.22);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
+                <div style="color:var(--gold);font-weight:700;">1. 外資心態</div>
+                <div>${fStance}</div>
+                <div style="font-size:0.74rem;color:var(--muted);font-family:var(--mono);">上市 ${fmtSignedYi(fSpot)} ｜ 大台 ${fmtSignedNum(fFut, '口')} ｜ 選 ${fmtSignedNum(fOpt, '口')}</div>
+              </div>
+              <div style="background:rgba(0,0,0,0.22);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
+                <div style="color:var(--gold);font-weight:700;">2. 投信心態</div>
+                <div>${tStance}</div>
+                <div style="font-size:0.74rem;color:var(--muted);font-family:var(--mono);">上市櫃合計 ${fmtSignedYi(tSpot)} ｜ 大台 ${fmtSignedNum(tFut, '口')}</div>
+              </div>
+              <div style="background:rgba(0,0,0,0.22);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
+                <div style="color:var(--gold);font-weight:700;">3. 自營商心態</div>
+                <div>${dStance}</div>
+                <div style="font-size:0.74rem;color:var(--muted);font-family:var(--mono);">上市櫃合計 ${fmtSignedYi(dSpot)} ｜ 選 ${fmtSignedNum(dOpt, '口')}</div>
+              </div>
+              <div style="background:rgba(0,0,0,0.22);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
+                <div style="color:var(--accent);font-weight:700;">4. 散戶與融資心態</div>
+                <div>${rStance}</div>
+                <div style="font-size:0.74rem;color:var(--muted);font-family:var(--mono);">上市融資 ${fmtSignedYi(mChg)} ｜ P/C比 ${pcVal !== null ? fmtNum(pcVal, 2) + '%' : '--'}</div>
+              </div>
+            </div>
+            <div style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);">
+              <div><b>對未來盤勢影響：</b><span class="${outlookCls}" style="font-weight:800;">${outlookTitle}</span>（三大法人上市櫃合計 ${fmtSignedYi(totSpot)}）</div>
+              <div style="font-size:0.76rem;color:var(--silver);margin-top:3px;">
+                觀察重點：① 散戶小台多空比（${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%）是否降溫或轉空；② 外資大台空單（${Number(fFut).toLocaleString('en-US')} 口）是否回補；③ OTC（${tp.ok ? (tp.total >= 0 ? '+' : '') + fmtNum(tp.total, 2) : '--'} 億）外資投信是否接棒補量。
+              </div>
             </div>
           `;
         }
