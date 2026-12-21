@@ -1074,12 +1074,21 @@ async function getEtf00406aNav() {
   });
 
   const twParts = getTwDateParts();
-  const isBeforeDayOpen = (twParts.dow >= 1 && twParts.dow <= 5 && twParts.hhmm < 845);
-  let txf = isBeforeDayOpen ? { ok: false } : parseTaifexTxf(txf1, null);
-  if (txf.ok) {
+  const isWeekday = (twParts.dow >= 1 && twParts.dow <= 5);
+  const isPreOpenSim = (isWeekday && twParts.hhmm >= 830 && twParts.hhmm < 845);
+  const isBeforePreOpen = (isWeekday && twParts.hhmm < 830);
+  let txf;
+  if (isPreOpenSim) {
+    txf = parseTaifexTxf(null, txf0);
+    if (!txf.ok && cnyesMap['TWF:TXF:FUTURES']) {
+      const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
+      if (cTxf?.ok) txf = cTxf;
+    }
+  } else if (isBeforePreOpen) {
+    txf = { ok: false };
+  } else {
+    txf = parseTaifexTxf(txf1, null);
     txf = resolveFreshQuote('TXF_DAY', txf);
-  } else if (!isBeforeDayOpen) {
-    txf = resolveFreshQuote('TXF_DAY', { ok: false });
   }
 
   const futContracts = cons.futures?.[0]?.contracts || 0;
