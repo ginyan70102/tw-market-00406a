@@ -1238,7 +1238,67 @@ let breakoutCache = null;
 let breakoutCacheTime = 0;
 
 async function getBreakoutScan() {
-  if (breakoutCache && Date.now() - breakoutCacheTime < 10 * 60 * 1000) return breakoutCache;
+  const tw = getTwDateParts();
+  const isWeekend = tw.dow === 0 || tw.dow === 6;
+  const isAfterClose = isWeekend || tw.hhmm >= 1330;
+
+  let histList = loadJsonSafe(BREAKOUT_HISTORY_FILE);
+  if (!Array.isArray(histList)) histList = [];
+
+  if (!isAfterClose && histList.length > 0) {
+    if (breakoutCache && breakoutCache.isTrackingPrev && Date.now() - breakoutCacheTime < 12000) {
+      return breakoutCache;
+    }
+    const prevRec = histList[0];
+    const prevSyms = (prevRec.picks || []).map(p => p.symbol);
+    const liveQuotes = await getWatchlistOnly(prevSyms);
+    const lqMap = new Map();
+    for (const lq of liveQuotes) if (lq && lq.ok) lqMap.set(lq.symbol, lq);
+
+    const livePicks = (prevRec.picks || []).map(pk => {
+      const lq = lqMap.get(pk.symbol);
+      const curP = lq ? Number(lq.price) : Number(pk.pickPrice);
+      const chg = lq ? Number(lq.change) : 0;
+      const chgPct = lq ? Number(lq.changePct) : 0;
+      const maV = Number(pk.maVal || 0);
+      const dPct = maV > 0 ? Number((((curP - maV) / maV) * 100).toFixed(2)) : 0;
+      return {
+        symbol: pk.symbol,
+        name: pk.name,
+        sectorName: pk.sectorName,
+        price: curP,
+        change: chg,
+        changePct: chgPct,
+        volume: lq ? lq.volume : null,
+        volUnit: lq ? lq.volUnit : '張',
+        jhnShortN: pk.jhnShortN,
+        maVal: maV,
+        distPct: dPct,
+        volRatio: 1.0,
+        buyTriggerLow: Number((maV * 1.01).toFixed(2)),
+        buyTriggerHigh: Number((maV * 1.015).toFixed(2)),
+      };
+    });
+
+    const settledDays = histList.filter(r => r.settled);
+    const totWins = settledDays.reduce((s, r) => s + Number(r.wins || 0), 0);
+    const totPicks = settledDays.reduce((s, r) => s + Number(r.total || 0), 0);
+    const overallWinRate = totPicks > 0 ? Number(((totWins / totPicks) * 100).toFixed(1)) : null;
+
+    breakoutCache = {
+      ok: true,
+      isTrackingPrev: true,
+      trackingDate: prevRec.date,
+      updatedAt: tw.fullStr,
+      picks: livePicks,
+      stats: { totalDays: histList.length, settledDays: settledDays.length, totalPicks: totPicks, totalWins: totWins, overallWinRate },
+      history: histList.slice(0, 15),
+    };
+    breakoutCacheTime = Date.now();
+    return breakoutCache;
+  }
+
+  if (breakoutCache && !breakoutCache.isTrackingPrev && Date.now() - breakoutCacheTime < 10 * 60 * 1000) return breakoutCache;
   const wgSecMap = await getWantGooQuoteMap();
   const heatmap = [];
   for (const sec of SECTOR_LIST) {

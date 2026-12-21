@@ -3249,6 +3249,7 @@
           renderStocks(tabStockCache[requestedTabId]);
         }
         if (tabState.activeId === 'tw-00406a') fetch00406aNav();
+        if (!collapsedSections['secBreakoutBody']) fetchBreakoutScan();
       } catch {}
     }
 
@@ -3308,6 +3309,7 @@
           renderStocks(tabStockCache[requestedTabId]);
         }
         if (tabState.activeId === 'tw-00406a') fetch00406aNav();
+        if (!collapsedSections['secBreakoutBody']) fetchBreakoutScan();
       } catch (err) {
         document.getElementById('lastUpdated').textContent = '連線失敗（請確認本機伺服器執行中）';
       } finally {
@@ -3590,7 +3592,11 @@
           return;
         }
         renderBreakoutHistory(d.stats, d.history);
-        if (meta) meta.textContent = `更新 ${d.updatedAt} ｜ 取自前 10 強類股（共篩出 ${d.picks.length} 檔）`;
+        if (meta) {
+          meta.textContent = d.isTrackingPrev
+            ? `追蹤前日 (${d.trackingDate}) 選股今日即時表現（13:30 收盤結算並重選） · 更新 ${d.updatedAt}`
+            : `更新 ${d.updatedAt} ｜ 取自前 10 強類股（共篩出 ${d.picks.length} 檔）`;
+        }
         body.innerHTML = d.picks.map(p => {
           const cls = dirClass(p.change);
           const distCls = p.distPct >= 0 ? 'is-up' : 'is-flat';
