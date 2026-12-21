@@ -2139,7 +2139,7 @@
             ${optHtml}
             <div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.08);">
               <div>選擇權合計推算 (加權Delta≈${fmtNum(d.optEffDelta || 0.55, 2)})：<b class="${optEstCls}">${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)} 元/股</b>（${d.optEstPnl >= 0 ? '+' : ''}${fmtNum(d.optEstPnl / 1e8, 2)} 億）</div>
-              <div>中信反推差值 (官方−股−期)：<b class="${optImpCls}">${d.optImpliedByCtbc !== null ? ((d.optImpliedByCtbc >= 0 ? '+' : '') + fmtNum(d.optImpliedByCtbc, 4) + ' 元/股') : '--'}</b></div>
+              <div>中信反推差值 (官方−股−期)：<b class="${optImpCls}">${d.optImpliedByCtbc !== null ? ((d.optImpliedByCtbc >= 0 ? '+' : '') + fmtNum(d.optImpliedByCtbc, 4) + ' 元/股') : '--'}</b>${(d.optImpliedByCtbc !== null && d.units) ? `（${d.optImpliedByCtbc >= 0 ? '+' : ''}${fmtNum((d.optImpliedByCtbc * d.units) / 1e8, 2)} 億）` : ''}</div>
             </div>
           </div>
         `;
