@@ -1354,6 +1354,22 @@
     </section>
 
     <!-- Morning Briefing, TW Outlook & Financial News Section -->
+    <!-- Institutional, Margin & Derivatives Section -->
+    <div class="section-bar" style="margin-top:26px;">
+      <div class="section-title clickable-sec" onclick="toggleSection('secInstBody')">🏛️ 法人籌碼・融資融券・期權多空動態（大盤 / OTC / 散戶小台 / 選擇權）</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="instMeta" style="font-size:0.74rem;color:var(--muted);">載入盤後籌碼中...</span>
+        <button onclick="fetchInstitutional(true)" style="padding:4px 10px;font-size:0.76rem;">↻ 更新籌碼</button>
+        <button class="section-toggle-btn" data-sec-btn="secInstBody" onclick="toggleSection('secInstBody')">▾ 收合</button>
+      </div>
+    </div>
+    <section class="macro-grid" id="secInstBody" style="grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));margin-bottom:22px;">
+      <div class="card"><div class="card-label">三大法人買賣超 (上市 / 上櫃)</div><div id="instCard3" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
+      <div class="card"><div class="card-label">上市櫃融資 / 融券變化</div><div id="instCardMargin" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
+      <div class="card"><div class="card-label">期貨多空單 (法人大台 ＋ 散戶小台)</div><div id="instCardFut" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
+      <div class="card"><div class="card-label">選擇權多空情況 (三大法人 ＋ P/C比)</div><div id="instCardOpt" style="font-size:0.8rem;color:var(--silver);line-height:1.6;">載入中...</div></div>
+    </section>
+
     <div class="section-bar" id="newsSection" style="margin-top:26px;">
       <div class="section-title clickable-sec" onclick="toggleSection('secBriefingBody')">晨間美股總覽・財經新聞 &amp; 今日台股開盤推演</div>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -2212,7 +2228,7 @@
       tabState.activeId = id;
       saveTabs();
       renderTabsBar();
-      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secInstBody', 'secBriefingBody'];
     let collapsedSections = (() => {
       try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
     })();
@@ -2266,7 +2282,7 @@
       tabState.activeId = tabState.tabs[0].id;
       saveTabs();
       renderTabsBar();
-      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secInstBody', 'secBriefingBody'];
     let collapsedSections = (() => {
       try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
     })();
@@ -2468,7 +2484,7 @@
           const [moved] = tab.items.splice(fromIdx, 1);
           tab.items.splice(toIdx, 0, moved);
           saveTabs();
-          const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+          const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secInstBody', 'secBriefingBody'];
     let collapsedSections = (() => {
       try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
     })();
@@ -3632,7 +3648,7 @@
       }
     }
 
-    const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secBriefingBody'];
+    const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secInstBody', 'secBriefingBody'];
     let collapsedSections = (() => {
       try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
     })();
@@ -3674,9 +3690,99 @@
       applyCollapsedSections();
     }
 
+    async function fetchInstitutional(force = false) {
+      const meta = document.getElementById('instMeta');
+      try {
+        const res = await fetch(`/api/institutional${force ? '?force=1' : ''}`);
+        const d = await res.json();
+        if (!d.ok) return;
+        if (meta) meta.textContent = `更新 ${d.updatedAt}`;
+
+        const fmtSignedYi = v => `<b class="${dirClass(v)}">${v >= 0 ? '+' : ''}${fmtNum(v, 2)} 億</b>`;
+        const fmtSignedNum = (v, unit = '') => `<b class="${dirClass(v)}">${v >= 0 ? '+' : ''}${Number(v).toLocaleString('en-US')}${unit}</b>`;
+
+        const c3 = document.getElementById('instCard3');
+        if (c3) {
+          const tw = d.twse3 || {}, tp = d.tpex3 || {};
+          c3.innerHTML = `
+            <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);">
+              <div style="color:var(--gold);font-weight:700;">上市大盤 ${tw.date ? '(' + tw.date + ')' : ''}：${tw.ok ? fmtSignedYi(tw.total) : '--'}</div>
+              ${tw.ok ? `<div style="font-family:var(--mono);font-size:0.75rem;">外資 ${fmtSignedYi(tw.foreign)} ｜ 投信 ${fmtSignedYi(tw.trust)} ｜ 自營 ${fmtSignedYi(tw.dealer)}</div>` : ''}
+            </div>
+            <div>
+              <div style="color:var(--accent);font-weight:700;">上櫃 OTC ${tp.date ? '(' + tp.date + ')' : ''}：${tp.ok ? fmtSignedYi(tp.total) : '--'}</div>
+              ${tp.ok ? `<div style="font-family:var(--mono);font-size:0.75rem;">外資 ${fmtSignedYi(tp.foreign)} ｜ 投信 ${fmtSignedYi(tp.trust)} ｜ 自營 ${fmtSignedYi(tp.dealer)}</div>` : ''}
+            </div>
+          `;
+        }
+
+        const cm = document.getElementById('instCardMargin');
+        if (cm) {
+          const twm = d.twseMargin || {}, tpm = d.tpexMargin || {};
+          cm.innerHTML = `
+            <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);">
+              <div style="color:var(--gold);font-weight:700;">上市融資餘額 ${twm.date ? '(' + twm.date + ')' : ''}：${twm.ok ? fmtNum(twm.marginBal, 2) + ' 億' : '--'}</div>
+              ${twm.ok ? `<div style="font-family:var(--mono);font-size:0.75rem;">融資增減 ${fmtSignedYi(twm.marginChg)} ｜ 融券 ${fmtSignedNum(twm.shortChg, ' 張')}</div>` : ''}
+            </div>
+            <div>
+              <div style="color:var(--accent);font-weight:700;">上櫃融資餘額 ${tpm.date ? '(' + tpm.date + ')' : ''}：${tpm.ok ? fmtNum(tpm.marginBal, 2) + ' 億' : '--'}</div>
+              ${tpm.ok ? `<div style="font-family:var(--mono);font-size:0.75rem;">融資增減 ${fmtSignedYi(tpm.marginChg)} ｜ 融券 ${fmtSignedNum(tpm.shortChg, ' 張')}</div>` : ''}
+            </div>
+          `;
+        }
+
+        const cf = document.getElementById('instCardFut');
+        if (cf) {
+          const ti = d.txfInst || {}, rm = d.retailMtx || {};
+          const fNet = ti.foreign ? ti.foreign.oiNet : 0;
+          const tNet = ti.trust ? ti.trust.oiNet : 0;
+          const dNet = ti.dealer ? ti.dealer.oiNet : 0;
+          const fDay = ti.foreign ? ti.foreign.dayNet : 0;
+          const rRatio = rm.ratioPct;
+          const rTone = (rRatio !== null && rRatio !== undefined) ? dirClass(rRatio) : 'is-flat';
+          cf.innerHTML = `
+            <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);font-family:var(--mono);font-size:0.76rem;">
+              <div style="color:var(--gold);font-weight:700;font-family:inherit;">大台未平倉（今日增減）</div>
+              <div>外資：${fmtSignedNum(fNet, ' 口')}（今日 ${fmtSignedNum(fDay, ' 口')}）</div>
+              <div>投信：${fmtSignedNum(tNet, ' 口')} ｜ 自營：${fmtSignedNum(dNet, ' 口')}</div>
+            </div>
+            <div style="font-family:var(--mono);font-size:0.76rem;">
+              <div style="color:var(--accent);font-weight:700;font-family:inherit;">散戶小台多空指標（全市場 ${Number(rm.totalOi || 0).toLocaleString('en-US')} 口）</div>
+              <div>散戶淨單：${fmtSignedNum(rm.retailNet || 0, ' 口')} ｜ 多空比 <b class="${rTone}" style="font-size:0.86rem;">${rRatio !== null && rRatio !== undefined ? (rRatio >= 0 ? '+' : '') + fmtNum(rRatio, 2) + '%' : '--'}</b></div>
+            </div>
+          `;
+        }
+
+        const co = document.getElementById('instCardOpt');
+        if (co) {
+          const oi = d.txoInst || {}, pc = d.pcRatio || {};
+          const fNet = oi.foreign ? oi.foreign.oiNet : 0;
+          const fAmt = oi.foreign ? oi.foreign.oiNetAmt / 1e5 : 0;
+          const tNet = oi.trust ? oi.trust.oiNet : 0;
+          const dNet = oi.dealer ? oi.dealer.oiNet : 0;
+          const dAmt = oi.dealer ? oi.dealer.oiNetAmt / 1e5 : 0;
+          const pcCls = pc.ok ? (pc.oiRatio >= 100 ? 'is-up' : 'is-down') : 'is-flat';
+          co.innerHTML = `
+            <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);font-family:var(--mono);font-size:0.76rem;">
+              <div style="color:var(--gold);font-weight:700;font-family:inherit;">臺指選擇權三大法人未平倉</div>
+              <div>外資：${fmtSignedNum(fNet, ' 口')}（${fmtSignedYi(fAmt)}）</div>
+              <div>自營：${fmtSignedNum(dNet, ' 口')}（${fmtSignedYi(dAmt)}）｜ 投信：${fmtSignedNum(tNet, ' 口')}</div>
+            </div>
+            <div style="font-family:var(--mono);font-size:0.76rem;">
+              <div style="color:var(--accent);font-weight:700;font-family:inherit;">選擇權 P/C 未平倉比 ${pc.ok ? '(' + pc.date + ')' : ''}</div>
+              ${pc.ok ? `<div>P/C 比：<b class="${pcCls}" style="font-size:0.86rem;">${fmtNum(pc.oiRatio, 2)}%</b>（賣權 ${Number(pc.putOi).toLocaleString('en-US')} / 買權 ${Number(pc.callOi).toLocaleString('en-US')}）</div>` : '<div>暫無資料</div>'}
+            </div>
+          `;
+        }
+      } catch {
+        if (meta) meta.textContent = '籌碼資料暫時無法取得';
+      }
+    }
+
     applyCollapsedSections();
     fetchAll();
     fetchBriefing();
+    fetchInstitutional();
     fetchBreakoutScan();
     syncDailyConstituents();
   </script>

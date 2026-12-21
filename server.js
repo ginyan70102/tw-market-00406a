@@ -1579,6 +1579,162 @@ async function getBreakoutScan() {
   return breakoutCache;
 }
 
+function parseNumSafe(s) {
+  if (s == null) return 0;
+  const n = Number(String(s).replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+function parseTaifexThreeInst(html, targetName) {
+  const res = {};
+  if (!html) return res;
+  const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+  const startIdx = rows.findIndex(r => r.includes(targetName));
+  if (startIdx < 0) return res;
+  for (let j = startIdx; j < Math.min(rows.length, startIdx + 3); j++) {
+    const cells = [...rows[j].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+      .map(m => m[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').replace(/\s+/g, ' ').trim());
+    if (cells.length < 13) continue;
+    const who = cells.length >= 15 ? cells[2] : cells[0];
+    const key = who.includes('外資') ? 'foreign' : (who.includes('投信') ? 'trust' : (who.includes('自營') ? 'dealer' : ''));
+    if (key) {
+      const n = cells.length;
+      res[key] = {
+        dayNet: Math.round(parseNumSafe(cells[n - 8])),
+        oiLong: Math.round(parseNumSafe(cells[n - 6])),
+        oiShort: Math.round(parseNumSafe(cells[n - 4])),
+        oiNet: Math.round(parseNumSafe(cells[n - 2])),
+        oiNetAmt: parseNumSafe(cells[n - 1]),
+      };
+    }
+  }
+  return res;
+}
+
+let instCache = null;
+let instCacheTime = 0;
+
+async function getInstitutionalData(force = false) {
+  if (!force && instCache && Date.now() - instCacheTime < 5 * 60 * 1000) return instCache;
+
+  const [twse3Res, twseMRes, tpex3Res, tpexMRes, futHtml, optHtml, mtxOiHtml, pcHtml] = await Promise.all([
+    fetchJson('https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json', {}, 7000).catch(() => null),
+    fetchJson('https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?selectType=MS&response=json', {}, 7000).catch(() => null),
+    fetchJson('https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&response=json', {}, 7000).catch(() => null),
+    fetchJson('https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json', {}, 7000).catch(() => null),
+    fetchText('https://www.taifex.com.tw/cht/3/futContractsDate', {}, 8000).catch(() => ''),
+    fetchText('https://www.taifex.com.tw/cht/3/optContractsDate', {}, 8000).catch(() => ''),
+    fetchText('https://www.taifex.com.tw/cht/3/futDailyMarketReport?commodity_id=MTX', {}, 8000).catch(() => ''),
+    fetchText('https://www.taifex.com.tw/cht/3/pcRatio', {}, 7000).catch(() => ''),
+  ]);
+
+  let twse3 = { ok: false };
+  if (twse3Res?.stat === 'OK' && Array.isArray(twse3Res.data)) {
+    let f = 0, it = 0, d = 0, tot = 0;
+    for (const row of twse3Res.data) {
+      const nm = String(row[0] || ''), diff = parseNumSafe(row[3]) / 1e8;
+      if (nm.includes('外資')) f += diff;
+      else if (nm.includes('投信')) it += diff;
+      else if (nm.includes('自營商')) d += diff;
+      else if (nm.includes('合計')) tot = diff;
+    }
+    twse3 = { ok: true, date: twse3Res.date, foreign: Number(f.toFixed(2)), trust: Number(it.toFixed(2)), dealer: Number(d.toFixed(2)), total: Number(tot.toFixed(2)) };
+  }
+
+  let tpex3 = { ok: false };
+  if (Array.isArray(tpex3Res?.tables?.[0]?.data)) {
+    let f = 0, it = 0, d = 0, tot = 0;
+    for (const row of tpex3Res.tables[0].data) {
+      const nm = String(row[0] || '').trim(), diff = parseNumSafe(row[3]) / 1e8;
+      if (nm.startsWith('外資及陸資合計')) f = diff;
+      else if (nm.startsWith('投信')) it = diff;
+      else if (nm.startsWith('自營商合計')) d = diff;
+      else if (nm.startsWith('三大法人合計')) tot = diff;
+    }
+    tpex3 = { ok: true, date: tpex3Res.date, foreign: Number(f.toFixed(2)), trust: Number(it.toFixed(2)), dealer: Number(d.toFixed(2)), total: Number(tot.toFixed(2)) };
+  }
+
+  let twseMargin = { ok: false };
+  if (Array.isArray(twseMRes?.tables?.[0]?.data)) {
+    let mBal = 0, mChg = 0, sBal = 0, sChg = 0;
+    for (const row of twseMRes.tables[0].data) {
+      const nm = String(row[0] || '');
+      if (nm.includes('融資金額')) {
+        const prev = parseNumSafe(row[4]), cur = parseNumSafe(row[5]);
+        mBal = Number((cur / 1e5).toFixed(2));
+        mChg = Number(((cur - prev) / 1e5).toFixed(2));
+      } else if (nm.includes('融券')) {
+        const prevS = Math.round(parseNumSafe(row[4])), curS = Math.round(parseNumSafe(row[5]));
+        sBal = curS; sChg = curS - prevS;
+      }
+    }
+    twseMargin = { ok: true, date: twseMRes.date, marginBal: mBal, marginChg: mChg, shortBal: sBal, shortChg: sChg };
+  }
+
+  let tpexMargin = { ok: false };
+  if (Array.isArray(tpexMRes?.tables?.[0]?.summary)) {
+    let mBal = 0, mChg = 0, sBal = 0, sChg = 0;
+    for (const row of tpexMRes.tables[0].summary) {
+      const nm = String(row[1] || '');
+      if (nm.includes('融資金')) {
+        const prev = parseNumSafe(row[2]), cur = parseNumSafe(row[6]);
+        mBal = Number((cur / 1e5).toFixed(2));
+        mChg = Number(((cur - prev) / 1e5).toFixed(2));
+      } else if (nm.includes('合計')) {
+        const prevS = Math.round(parseNumSafe(row[10])), curS = Math.round(parseNumSafe(row[14]));
+        sBal = curS; sChg = curS - prevS;
+      }
+    }
+    tpexMargin = { ok: true, date: tpexMRes.date, marginBal: mBal, marginChg: mChg, shortBal: sBal, shortChg: sChg };
+  }
+
+  const txfInst = parseTaifexThreeInst(futHtml, '臺股期貨');
+  const mtxInst = parseTaifexThreeInst(futHtml, '小型臺指期貨');
+  let mtxTotalOi = 0;
+  if (mtxOiHtml) {
+    const rowsM = [...mtxOiHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+    const sub = rowsM.find(r => r.includes('小計'));
+    if (sub) {
+      const cells = [...sub.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+        .map(m => m[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').replace(/\s+/g, ' ').trim());
+      if (cells.length >= 13) mtxTotalOi = Math.round(parseNumSafe(cells[12]));
+    }
+  }
+  const mtxInstNet = (mtxInst.foreign?.oiNet || 0) + (mtxInst.trust?.oiNet || 0) + (mtxInst.dealer?.oiNet || 0);
+  const retailMtxNet = -1 * mtxInstNet;
+  const retailMtxRatio = mtxTotalOi > 0 ? Number(((retailMtxNet / mtxTotalOi) * 100).toFixed(2)) : null;
+
+  const txoInst = parseTaifexThreeInst(optHtml, '臺指選擇權');
+  let pcRatio = { ok: false };
+  if (pcHtml) {
+    const rowsP = [...pcHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+    if (rowsP.length >= 2) {
+      const cellsP = [...rowsP[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+        .map(m => m[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').replace(/\s+/g, ' ').trim());
+      if (cellsP.length >= 7) {
+        pcRatio = {
+          ok: true,
+          date: cellsP[0],
+          putOi: Math.round(parseNumSafe(cellsP[4])),
+          callOi: Math.round(parseNumSafe(cellsP[5])),
+          oiRatio: parseNumSafe(cellsP[6]),
+          volRatio: parseNumSafe(cellsP[3]),
+        };
+      }
+    }
+  }
+
+  instCache = {
+    ok: true,
+    updatedAt: getTwDateParts().fullStr,
+    twse3, tpex3, twseMargin, tpexMargin, txfInst,
+    retailMtx: { instNet: mtxInstNet, retailNet: retailMtxNet, totalOi: mtxTotalOi, ratioPct: retailMtxRatio },
+    txoInst, pcRatio,
+  };
+  instCacheTime = Date.now();
+  return instCache;
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -1612,6 +1768,9 @@ const server = http.createServer(async (req, res) => {
       const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
       if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
       sendJson(res, 200, await fetchSingleQuote(sym));
+    } else if (pathname === '/api/institutional') {
+      const force = urlObj.searchParams.get('force') === '1';
+      sendJson(res, 200, await getInstitutionalData(force));
     } else if (pathname === '/api/breakout-scan') {
       sendJson(res, 200, await getBreakoutScan());
     } else if (pathname === '/api/sector') {
