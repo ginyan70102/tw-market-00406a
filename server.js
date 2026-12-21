@@ -1073,12 +1073,14 @@ async function getEtf00406aNav() {
     };
   });
 
-  let txf = parseTaifexTxf(txf1, null);
-  if (!txf.ok && cnyesMap['TWF:TXF:FUTURES']) {
-    const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
-    if (cTxf?.ok) txf = cTxf;
+  const twParts = getTwDateParts();
+  const isBeforeDayOpen = (twParts.dow >= 1 && twParts.dow <= 5 && twParts.hhmm < 845);
+  let txf = isBeforeDayOpen ? { ok: false } : parseTaifexTxf(txf1, null);
+  if (txf.ok) {
+    txf = resolveFreshQuote('TXF_DAY', txf);
+  } else if (!isBeforeDayOpen) {
+    txf = resolveFreshQuote('TXF_DAY', { ok: false });
   }
-  txf = resolveFreshQuote('TXF_DAY', txf);
 
   const futContracts = cons.futures?.[0]?.contracts || 0;
   const futWeight = cons.futures?.[0]?.weight || 0;
