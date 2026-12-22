@@ -1151,12 +1151,12 @@ async function getEtf00406aNav() {
   });
 
   const twParts = getTwDateParts();
-  const isWeekday = (twParts.dow >= 1 && twParts.dow <= 5);
-  const isPreOpenSim = (isWeekday && twParts.hhmm >= 830 && twParts.hhmm < 845);
-  const isBeforePreOpen = (isWeekday && twParts.hhmm < 830);
+  const isWeekday = twParts.isWeekday;
+  const isPreOpenSim = (isWeekday && twParts.twNow >= 830 && twParts.twNow < 845);
+  const isBeforePreOpen = (isWeekday && twParts.twNow < 830);
   let txf;
   if (isPreOpenSim) {
-    txf = parseTaifexTxf(null, txf0);
+    txf = parseTaifexTxf(txf1, null);
     if (!txf.ok && cnyesMap['TWF:TXF:FUTURES']) {
       const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
       if (cTxf?.ok) txf = cTxf;
@@ -1164,12 +1164,12 @@ async function getEtf00406aNav() {
   } else if (isBeforePreOpen) {
     txf = { ok: false };
   } else {
-    txf = parseTaifexTxf(txf1, null);
-    if (!txf.ok && twParts.hhmm >= 845 && twParts.hhmm <= 1345 && cnyesMap['TWF:TXF:FUTURES']) {
+    txf = parseTaifexTxf(null, txf0);
+    if (!txf.ok && twParts.twNow >= 845 && twParts.twNow <= 1345 && cnyesMap['TWF:TXF:FUTURES']) {
       const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
       if (cTxf?.ok) txf = cTxf;
     }
-    if (!txf.ok && twParts.hhmm >= 1345) {
+    if (!txf.ok && twParts.twNow >= 1345) {
       const cachedTxf = loadJsonSafe(TXF_DAY_CACHE_FILE);
       if (cachedTxf && cachedTxf.ok && cachedTxf.date === twParts.dateStr) {
         txf = { ok: true, price: Number(cachedTxf.price), prevClose: Number(cachedTxf.prevClose), change: Number(cachedTxf.change), changePct: Number(cachedTxf.changePct), state: '已收盤' };
