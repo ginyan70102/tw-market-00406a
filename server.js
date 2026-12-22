@@ -1165,7 +1165,7 @@ async function getEtf00406aNav() {
     txf = { ok: false };
   } else {
     txf = parseTaifexTxf(null, txf0);
-    if (!txf.ok && twParts.twNow >= 845 && twParts.twNow <= 1345 && cnyesMap['TWF:TXF:FUTURES']) {
+    if (!txf.ok && twParts.twNow >= 845 && twParts.twNow < 1500 && cnyesMap['TWF:TXF:FUTURES']) {
       const cTxf = parseCnyesItem(cnyesMap['TWF:TXF:FUTURES'], 'TXF', 'TXF', true);
       if (cTxf?.ok) txf = cTxf;
     }
