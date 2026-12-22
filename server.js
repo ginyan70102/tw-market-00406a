@@ -1649,17 +1649,17 @@ let instCache = null;
 let instCacheTime = 0;
 
 async function getInstitutionalData(force = false) {
-  if (!force && instCache && Date.now() - instCacheTime < 5 * 60 * 1000) return instCache;
+  if (!force && instCache && Date.now() - instCacheTime < 10 * 60 * 1000) return instCache;
 
   const [twse3Res, twseMRes, tpex3Res, tpexMRes, futHtml, optHtml, mtxOiHtml, pcHtml] = await Promise.all([
-    fetchJson('https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json', {}, 7000).catch(() => null),
-    fetchJson('https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?selectType=MS&response=json', {}, 7000).catch(() => null),
-    fetchJson('https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&response=json', {}, 7000).catch(() => null),
-    fetchJson('https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json', {}, 7000).catch(() => null),
-    fetchText('https://www.taifex.com.tw/cht/3/futContractsDate', {}, 8000).catch(() => ''),
-    fetchText('https://www.taifex.com.tw/cht/3/optContractsDate', {}, 8000).catch(() => ''),
-    fetchText('https://www.taifex.com.tw/cht/3/futDailyMarketReport?commodity_id=MTX', {}, 8000).catch(() => ''),
-    fetchText('https://www.taifex.com.tw/cht/3/pcRatio', {}, 7000).catch(() => ''),
+    fetchJson('https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json', {}, 12000).catch(() => null),
+    fetchJson('https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?selectType=MS&response=json', {}, 12000).catch(() => null),
+    fetchJson('https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&response=json', {}, 12000).catch(() => null),
+    fetchJson('https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json', {}, 15000).catch(() => null),
+    fetchText('https://www.taifex.com.tw/cht/3/futContractsDate', {}, 15000).catch(() => ''),
+    fetchText('https://www.taifex.com.tw/cht/3/optContractsDate', {}, 15000).catch(() => ''),
+    fetchText('https://www.taifex.com.tw/cht/3/futDailyMarketReport?commodity_id=MTX', {}, 15000).catch(() => ''),
+    fetchText('https://www.taifex.com.tw/cht/3/pcRatio', {}, 12000).catch(() => ''),
   ]);
 
   let twse3 = { ok: false };
