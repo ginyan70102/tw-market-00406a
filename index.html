@@ -3746,14 +3746,19 @@
 
         const cm = document.getElementById('instCardMargin');
         if (cm) {
+          const tw = d.twse3 || {}, tp = d.tpex3 || {};
           const twm = d.twseMargin || {}, tpm = d.tpexMargin || {};
+          const spotDate = String(tw.date || tp.date || '').replace(/\D/g, '');
+          const twmStale = !!(spotDate && twm.date && String(twm.date).replace(/\D/g, '') !== spotDate);
+          const tpmStale = !!(spotDate && tpm.date && String(tpm.date).replace(/\D/g, '') !== spotDate);
+          const staleTag = '<span style="color:#f59e0b;font-size:0.72rem;font-weight:700;margin-left:4px;">⏳前日(今日待21:00公布)</span>';
           cm.innerHTML = `
             <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <div style="color:var(--gold);font-weight:700;">上市融資餘額 ${twm.date ? '(' + twm.date + ')' : ''}：${twm.ok ? fmtNum(twm.marginBal, 2) + ' 億' : '--'}</div>
+              <div style="color:var(--gold);font-weight:700;">上市融資餘額 ${twm.date ? '(' + twm.date + ')' : ''}：${twm.ok ? fmtNum(twm.marginBal, 2) + ' 億' : '--'}${twmStale ? staleTag : ''}</div>
               ${twm.ok ? `<div style="font-family:var(--mono);font-size:0.75rem;">融資增減 ${fmtSignedYi(twm.marginChg)} ｜ 融券 ${fmtSignedNum(twm.shortChg, ' 張')}</div>` : ''}
             </div>
             <div>
-              <div style="color:var(--accent);font-weight:700;">上櫃融資餘額 ${tpm.date ? '(' + tpm.date + ')' : ''}：${tpm.ok ? fmtNum(tpm.marginBal, 2) + ' 億' : '--'}</div>
+              <div style="color:var(--accent);font-weight:700;">上櫃融資餘額 ${tpm.date ? '(' + tpm.date + ')' : ''}：${tpm.ok ? fmtNum(tpm.marginBal, 2) + ' 億' : '--'}${tpmStale ? staleTag : ''}</div>
               ${tpm.ok ? `<div style="font-family:var(--mono);font-size:0.75rem;">融資增減 ${fmtSignedYi(tpm.marginChg)} ｜ 融券 ${fmtSignedNum(tpm.shortChg, ' 張')}</div>` : ''}
             </div>
           `;
@@ -3830,10 +3835,16 @@
             : (dSpot <= -15 ? '短線逢高調節避險（謹慎操作）' : '短線高出低進靈活應對（中性看待）');
 
           const rRatio = rm.ratioPct != null ? rm.ratioPct : 0;
+          const spotDate = String(tw.date || tp.date || '').replace(/\D/g, '');
+          const twmStale = !!(spotDate && twm.date && String(twm.date).replace(/\D/g, '') !== spotDate);
           const mChg = twm.ok ? twm.marginChg : 0;
-          const rStance = rRatio >= 15
-            ? `散戶小台追多偏熱 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，${mChg < 0 ? '雖融資有退場沉澱，但仍須防短線震盪洗盤' : '且融資同步增加，留意高檔籌碼凌亂'}`
-            : (rRatio <= -15 ? `散戶小台明顯做空 (${fmtNum(rRatio, 2)}%)，籌碼有利法人軋空上攻` : `散戶小台態度中性 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，籌碼相對安定`);
+          const rStance = twmStale
+            ? (rRatio >= 15
+              ? `散戶小台追多偏熱 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，須防短線震盪洗盤（今日融資待21:00公布）`
+              : (rRatio <= -15 ? `散戶小台明顯做空 (${fmtNum(rRatio, 2)}%)，籌碼有利法人軋空上攻（今日融資待21:00公布）` : `散戶小台態度中性 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，籌碼相對安定（今日融資待21:00公布）`))
+            : (rRatio >= 15
+              ? `散戶小台追多偏熱 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，${mChg < 0 ? '雖融資有退場沉澱，但仍須防短線震盪洗盤' : '且融資同步增加，留意高檔籌碼凌亂'}`
+              : (rRatio <= -15 ? `散戶小台明顯做空 (${fmtNum(rRatio, 2)}%)，籌碼有利法人軋空上攻` : `散戶小台態度中性 (${rRatio >= 0 ? '+' : ''}${fmtNum(rRatio, 2)}%)，籌碼相對安定`));
 
           const totSpot = (tw.ok ? tw.total : 0) + (tp.ok ? tp.total : 0);
           const pcVal = pc.ok ? pc.oiRatio : null;
@@ -3863,7 +3874,7 @@
               <div style="background:rgba(0,0,0,0.22);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
                 <div style="color:var(--accent);font-weight:700;">4. 散戶與融資心態</div>
                 <div>${rStance}</div>
-                <div style="font-size:0.74rem;color:var(--muted);font-family:var(--mono);">上市融資 ${fmtSignedYi(mChg)} ｜ P/C比 ${pcVal !== null ? fmtNum(pcVal, 2) + '%' : '--'}</div>
+                <div style="font-size:0.74rem;color:var(--muted);font-family:var(--mono);">${twmStale ? `上市融資 待21:00公布(前日 ${fmtSignedYi(mChg)})` : `上市融資 ${fmtSignedYi(mChg)}`} ｜ P/C比 ${pcVal !== null ? fmtNum(pcVal, 2) + '%' : '--'}</div>
               </div>
             </div>
             <div style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);">
