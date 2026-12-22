@@ -177,19 +177,77 @@ function resolveFreshQuote(cacheKey, candidate, refreshTwState = false, isIndex 
   return chosen;
 }
 
+let twSearchList = [];
 async function getTwNameMap() {
-  if (twNameMap && twNameMap.size > 100) return twNameMap;
+  if (twNameMap && twNameMap.size > 100 && twSearchList.length > 100) return twNameMap;
   try {
     const arr = await fetchJson('https://www.wantgoo.com/investrue/all-alive', {
       Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent',
     }, 5000);
     const map = new Map();
+    const list = [];
     for (const item of arr) {
-      if (item.id && item.name) map.set(String(item.id), String(item.name));
+      if (item.id && item.name) {
+        const id = String(item.id);
+        const name = String(item.name);
+        map.set(id, name);
+        if (/^\d{4,6}[A-Za-z]?$/.test(id) && (item.type === 'Stock' || item.type === 'ETF')) {
+          const isOtc = item.market === 'OTC';
+          const symbol = `${id}.${isOtc ? 'TWO' : 'TW'}`;
+          const mkt = item.type === 'ETF' ? 'ETF' : (isOtc ? '上櫃' : '上市');
+          list.push({ id, name, symbol, market: mkt });
+        }
+      }
     }
     if (map.size > 100) twNameMap = map;
+    if (list.length > 100) twSearchList = list;
   } catch {}
   return twNameMap || new Map();
+}
+
+async function searchSymbols(query) {
+  const q = String(query || '').trim();
+  if (!q) return { ok: true, results: [] };
+  const qUp = q.toUpperCase();
+  const qLow = q.toLowerCase();
+  await getTwNameMap();
+
+  const twMatches = [];
+  for (const item of twSearchList) {
+    const idUp = item.id.toUpperCase();
+    const nameLow = item.name.toLowerCase();
+    let score = -1;
+    if (idUp === qUp || item.symbol.toUpperCase() === qUp) score = 0;
+    else if (idUp.startsWith(qUp)) score = 1;
+    else if (nameLow === qLow) score = 2;
+    else if (nameLow.startsWith(qLow)) score = 3;
+    else if (idUp.includes(qUp)) score = 4;
+    else if (nameLow.includes(qLow)) score = 5;
+    if (score >= 0) twMatches.push({ ...item, score });
+  }
+  twMatches.sort((a, b) => a.score - b.score || a.id.localeCompare(b.id));
+  const results = twMatches.slice(0, 15).map(({ id, symbol, name, market }) => ({ code: id, symbol, name, market }));
+
+  if (/[a-zA-Z]/.test(q)) {
+    try {
+      const yj = await fetchJson(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=10&newsCount=0`, {}, 3500);
+      const seen = new Set(results.map(r => r.symbol.toUpperCase()));
+      for (const yq of (yj?.quotes || [])) {
+        const sym = String(yq.symbol || '').toUpperCase();
+        if (!sym || sym.endsWith('.TW') || sym.endsWith('.TWO') || seen.has(sym)) continue;
+        if (!['EQUITY', 'ETF', 'INDEX'].includes(yq.quoteType)) continue;
+        seen.add(sym);
+        results.push({
+          code: sym,
+          symbol: sym,
+          name: yq.shortname || yq.longname || sym,
+          market: yq.quoteType === 'INDEX' ? '指數' : (yq.quoteType === 'ETF' ? '美股ETF' : '美股'),
+        });
+        if (results.length >= 25) break;
+      }
+    } catch {}
+  }
+  return { ok: true, results };
 }
 
 async function getWantGooQuoteMap() {
@@ -1827,6 +1885,9 @@ const server = http.createServer(async (req, res) => {
       const sym = (urlObj.searchParams.get('symbol') || '').trim().toUpperCase();
       if (!sym) return sendJson(res, 400, { ok: false, error: 'Missing symbol' });
       sendJson(res, 200, await fetchSingleQuote(sym));
+    } else if (pathname === '/api/search') {
+      const q = (urlObj.searchParams.get('q') || '').trim();
+      sendJson(res, 200, await searchSymbols(q));
     } else if (pathname === '/api/institutional') {
       const force = urlObj.searchParams.get('force') === '1';
       sendJson(res, 200, await getInstitutionalData(force));

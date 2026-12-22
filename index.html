@@ -461,7 +461,44 @@
     }
 
     .add-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; align-items: center; }
-    .add-bar input { flex: 1; min-width: 240px; }
+    .add-bar .suggest-wrap { position: relative; flex: 1; min-width: 240px; }
+    .add-bar .suggest-wrap input { width: 100%; }
+    .suggest-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      max-height: 280px;
+      overflow-y: auto;
+      background: rgba(15, 22, 34, 0.98);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      z-index: 999;
+      backdrop-filter: blur(12px);
+    }
+    .suggest-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.84rem;
+    }
+    .suggest-item:last-child { border-bottom: none; }
+    .suggest-item:hover, .suggest-item.active { background: rgba(56, 189, 248, 0.16); }
+    .suggest-mkt {
+      font-size: 0.68rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--gold);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .suggest-code { font-family: var(--mono); font-weight: 700; color: var(--accent); min-width: 78px; flex-shrink: 0; }
+    .suggest-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .quick-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
     .chip-label { font-size: 0.76rem; color: var(--muted); }
     .chip {
@@ -1296,7 +1333,10 @@
       </div>
 
       <div class="add-bar">
-        <input type="text" id="symbolInput" placeholder="輸入代號（台股輸入 2330 或 2330.TW / 6547.TWO；美股輸入 NVDA、AAPL）" onkeydown="if(event.key==='Enter') addSymbol()" />
+        <div class="suggest-wrap" id="symbolSearchWrap">
+          <input type="text" id="symbolInput" autocomplete="off" placeholder="輸入代碼、中文名稱或英文（例如 2330、台積、NVDA、Apple）" oninput="onSymbolSearchInput()" onkeydown="handleSymbolInputKey(event)" />
+          <div id="symbolSuggestList" class="suggest-dropdown" style="display:none;"></div>
+        </div>
         <button class="primary" onclick="addSymbol()">+ 加入目前分頁</button>
       </div>
       <div class="quick-chips">
@@ -3370,6 +3410,96 @@
         resetCountdown();
       }
     }
+
+    let _suggestTimer = null;
+    let _suggestItems = [];
+    let _suggestIdx = -1;
+    let _suggestReqSeq = 0;
+
+    function closeSymbolSuggest() {
+      const box = document.getElementById('symbolSuggestList');
+      if (box) box.style.display = 'none';
+      _suggestIdx = -1;
+    }
+
+    function selectSuggestSymbol(sym) {
+      const input = document.getElementById('symbolInput');
+      if (input) {
+        input.value = sym;
+        input.focus();
+      }
+      closeSymbolSuggest();
+    }
+
+    function renderSymbolSuggest(items) {
+      const box = document.getElementById('symbolSuggestList');
+      if (!box) return;
+      _suggestItems = Array.isArray(items) ? items : [];
+      _suggestIdx = -1;
+      if (_suggestItems.length === 0) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = _suggestItems.map((it, idx) => `
+        <div class="suggest-item" data-idx="${idx}" onmousedown="event.preventDefault(); selectSuggestSymbol('${String(it.symbol).replace(/'/g, "\\'")}')">
+          <span class="suggest-mkt">${it.market || '股票'}</span>
+          <span class="suggest-code">${it.symbol}</span>
+          <span class="suggest-name">${it.name || ''}</span>
+        </div>
+      `).join('');
+      box.style.display = 'block';
+    }
+
+    function onSymbolSearchInput() {
+      const input = document.getElementById('symbolInput');
+      const q = input ? input.value.trim() : '';
+      if (_suggestTimer) clearTimeout(_suggestTimer);
+      if (!q) {
+        closeSymbolSuggest();
+        return;
+      }
+      _suggestTimer = setTimeout(async () => {
+        const seq = ++_suggestReqSeq;
+        try {
+          const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          if (seq !== _suggestReqSeq) return;
+          if (data && data.ok) renderSymbolSuggest(data.results || []);
+        } catch {}
+      }, 180);
+    }
+
+    function handleSymbolInputKey(e) {
+      const box = document.getElementById('symbolSuggestList');
+      const isOpen = box && box.style.display !== 'none' && _suggestItems.length > 0;
+      if (e.key === 'ArrowDown' && isOpen) {
+        e.preventDefault();
+        _suggestIdx = (_suggestIdx + 1) % _suggestItems.length;
+        Array.from(box.children).forEach((el, i) => el.classList.toggle('active', i === _suggestIdx));
+        if (box.children[_suggestIdx]) box.children[_suggestIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp' && isOpen) {
+        e.preventDefault();
+        _suggestIdx = (_suggestIdx - 1 + _suggestItems.length) % _suggestItems.length;
+        Array.from(box.children).forEach((el, i) => el.classList.toggle('active', i === _suggestIdx));
+        if (box.children[_suggestIdx]) box.children[_suggestIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Escape') {
+        closeSymbolSuggest();
+      } else if (e.key === 'Enter') {
+        if (isOpen && _suggestIdx >= 0 && _suggestItems[_suggestIdx]) {
+          e.preventDefault();
+          selectSuggestSymbol(_suggestItems[_suggestIdx].symbol);
+        } else {
+          closeSymbolSuggest();
+          addSymbol();
+        }
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('symbolSearchWrap');
+      if (wrap && !wrap.contains(e.target)) closeSymbolSuggest();
+    });
 
     async function addSymbol() {
       const input = document.getElementById('symbolInput');
