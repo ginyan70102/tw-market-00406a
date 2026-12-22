@@ -8,6 +8,7 @@ const VIX_CACHE_FILE = path.join(DIR, 'vix_cache.json');
 const CONS_CACHE_FILE = path.join(DIR, 'constituents_cache.json');
 const BREAKOUT_HISTORY_FILE = path.join(DIR, 'breakout_history.json');
 const TXF_DAY_CACHE_FILE = path.join(DIR, 'txf_day_cache.json');
+const INST_CACHE_FILE = path.join(DIR, 'inst_cache.json');
 
 const quoteCache = new Map();
 let vixCache = loadJsonSafe(VIX_CACHE_FILE);
@@ -1645,21 +1646,32 @@ function parseTaifexThreeInst(html, targetName) {
   return res;
 }
 
-let instCache = null;
+let instCache = loadJsonSafe(INST_CACHE_FILE);
 let instCacheTime = 0;
+
+async function fetchTextRetry(url, headers = {}, timeoutMs = 12000) {
+  try { return await fetchText(url, headers, timeoutMs); }
+  catch { return await fetchText(url, headers, timeoutMs).catch(() => ''); }
+}
+
+async function fetchJsonRetry(url, headers = {}, timeoutMs = 12000) {
+  try { return await fetchJson(url, headers, timeoutMs); }
+  catch { return await fetchJson(url, headers, timeoutMs).catch(() => null); }
+}
 
 async function getInstitutionalData(force = false) {
   if (!force && instCache && Date.now() - instCacheTime < 10 * 60 * 1000) return instCache;
 
+  const taifexHdr = { Referer: 'https://www.taifex.com.tw/cht/3/futContractsDate' };
   const [twse3Res, twseMRes, tpex3Res, tpexMRes, futHtml, optHtml, mtxOiHtml, pcHtml] = await Promise.all([
-    fetchJson('https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json', {}, 12000).catch(() => null),
-    fetchJson('https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?selectType=MS&response=json', {}, 12000).catch(() => null),
-    fetchJson('https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&response=json', {}, 12000).catch(() => null),
-    fetchJson('https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json', {}, 15000).catch(() => null),
-    fetchText('https://www.taifex.com.tw/cht/3/futContractsDate', {}, 15000).catch(() => ''),
-    fetchText('https://www.taifex.com.tw/cht/3/optContractsDate', {}, 15000).catch(() => ''),
-    fetchText('https://www.taifex.com.tw/cht/3/futDailyMarketReport?commodity_id=MTX', {}, 15000).catch(() => ''),
-    fetchText('https://www.taifex.com.tw/cht/3/pcRatio', {}, 12000).catch(() => ''),
+    fetchJsonRetry('https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json', {}, 12000),
+    fetchJsonRetry('https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?selectType=MS&response=json', {}, 12000),
+    fetchJsonRetry('https://www.tpex.org.tw/www/zh-tw/insti/summary?type=Daily&response=json', {}, 12000),
+    fetchJsonRetry('https://www.tpex.org.tw/www/zh-tw/margin/balance?response=json', {}, 15000),
+    fetchTextRetry('https://www.taifex.com.tw/cht/3/futContractsDate', taifexHdr, 15000),
+    fetchTextRetry('https://www.taifex.com.tw/cht/3/optContractsDate', taifexHdr, 15000),
+    fetchTextRetry('https://www.taifex.com.tw/cht/3/futDailyMarketReport?commodity_id=MTX', taifexHdr, 15000),
+    fetchTextRetry('https://www.taifex.com.tw/cht/3/pcRatio', taifexHdr, 12000),
   ]);
 
   let twse3 = { ok: false };
@@ -1758,14 +1770,27 @@ async function getInstitutionalData(force = false) {
     }
   }
 
+  const prev = instCache || {};
+  const finalTxf = Object.keys(txfInst).length > 0 ? txfInst : (prev.txfInst || {});
+  const finalTxo = Object.keys(txoInst).length > 0 ? txoInst : (prev.txoInst || {});
+  const finalRetail = mtxTotalOi > 0
+    ? { instNet: mtxInstNet, retailNet: retailMtxNet, totalOi: mtxTotalOi, ratioPct: retailMtxRatio }
+    : (prev.retailMtx || { instNet: mtxInstNet, retailNet: retailMtxNet, totalOi: mtxTotalOi, ratioPct: retailMtxRatio });
+
   instCache = {
     ok: true,
     updatedAt: getTwDateParts().fullStr,
-    twse3, tpex3, twseMargin, tpexMargin, txfInst,
-    retailMtx: { instNet: mtxInstNet, retailNet: retailMtxNet, totalOi: mtxTotalOi, ratioPct: retailMtxRatio },
-    txoInst, pcRatio,
+    twse3: twse3.ok ? twse3 : (prev.twse3 || twse3),
+    tpex3: tpex3.ok ? tpex3 : (prev.tpex3 || tpex3),
+    twseMargin: twseMargin.ok ? twseMargin : (prev.twseMargin || twseMargin),
+    tpexMargin: tpexMargin.ok ? tpexMargin : (prev.tpexMargin || tpexMargin),
+    txfInst: finalTxf,
+    retailMtx: finalRetail,
+    txoInst: finalTxo,
+    pcRatio: pcRatio.ok ? pcRatio : (prev.pcRatio || pcRatio),
   };
   instCacheTime = Date.now();
+  saveJsonSafe(INST_CACHE_FILE, instCache);
   return instCache;
 }
 
