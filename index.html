@@ -1320,6 +1320,7 @@
             <div style="font-size:0.74rem;color:var(--muted);" id="etfNavMeta">載入部位資料中...</div>
           </div>
         </div>
+        <div id="etf00406aBuyAlert" style="display:none;margin-bottom:10px;padding:8px 12px;border-radius:8px;font-size:0.84rem;font-weight:800;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;"></div>
         <div class="etf-nav-kpis" id="etfNavKpis"></div>
         <div class="etf-pos-grid" id="etfNavPositions"></div>
       </div>
@@ -2104,6 +2105,32 @@
           </div>
         `;
         if (mktPrice) triggerTickFlash(document.getElementById('etf00406aLiveMktPrice'), 'etf00406a:mktPrice', mktPrice);
+
+        const alertEl = document.getElementById('etf00406aBuyAlert');
+        if (alertEl) {
+          if (mktPrice && d.estNav) {
+            const spread = mktPrice - d.estNav;
+            alertEl.style.display = 'flex';
+            if (spread <= -0.03) {
+              alertEl.style.background = 'rgba(16,185,129,0.18)';
+              alertEl.style.border = '1px solid rgba(16,185,129,0.6)';
+              alertEl.style.color = '#34d399';
+              alertEl.innerHTML = `<span>💡 買進提醒：目前市價低於試算預估淨值（低 ${fmtNum(Math.abs(spread), 4)} 元），建議買進！</span><span style="font-family:var(--mono);font-size:0.76rem;color:var(--silver);">市價 ${fmtNum(mktPrice, 2)} vs 試算 ${fmtNum(d.estNav, 4)}</span>`;
+            } else if (spread >= 0.03) {
+              alertEl.style.background = 'rgba(244,63,94,0.18)';
+              alertEl.style.border = '1px solid rgba(244,63,94,0.6)';
+              alertEl.style.color = '#fb7185';
+              alertEl.innerHTML = `<span>⚠️ 溢價提醒：目前市價高於試算預估淨值（高 +${fmtNum(spread, 4)} 元），不建議買進</span><span style="font-family:var(--mono);font-size:0.76rem;color:var(--silver);">市價 ${fmtNum(mktPrice, 2)} vs 試算 ${fmtNum(d.estNav, 4)}</span>`;
+            } else {
+              alertEl.style.background = 'rgba(255,255,255,0.04)';
+              alertEl.style.border = '1px solid rgba(255,255,255,0.12)';
+              alertEl.style.color = 'var(--silver)';
+              alertEl.innerHTML = `<span>⚖️ 價差正常：市價與試算淨值差距在 ±0.03 元內（${spread >= 0 ? '+' : ''}${fmtNum(spread, 4)} 元）</span><span style="font-family:var(--mono);font-size:0.76rem;color:var(--muted);">市價 ${fmtNum(mktPrice, 2)} vs 試算 ${fmtNum(d.estNav, 4)}</span>`;
+            }
+          } else {
+            alertEl.style.display = 'none';
+          }
+        }
 
         const optHtml = (Array.isArray(d.options) && d.options.length > 0)
           ? d.options.map(o => {
