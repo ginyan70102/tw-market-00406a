@@ -332,8 +332,8 @@ async function fetchTwBatchFallback(symbols, includeSectors = false) {
   for (let i = 0; i < uniqCnyes.length; i += 35) cnyesChunks.push(uniqCnyes.slice(i, i + 35));
 
   const [twsePages, cnyesPages] = await Promise.all([
-    Promise.all(twseChunks.map(ch => fetchJson(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${ch.join('|')}&_=${tsNonce}`, { Referer: 'https://mis.twse.com.tw/stock/fibest.jsp' }, 4500).catch(() => null))),
-    Promise.all(cnyesChunks.map(ch => fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${ch.join(',')}?_=${tsNonce}`, {}, 4500).catch(() => null))),
+    Promise.all(twseChunks.map(ch => fetchJsonRetry(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${ch.join('|')}&_=${tsNonce}`, { Referer: 'https://mis.twse.com.tw/stock/fibest.jsp' }, 10000))),
+    Promise.all(cnyesChunks.map(ch => fetchJsonRetry(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/${ch.join(',')}?_=${tsNonce}`, {}, 6000))),
   ]);
 
   const twseMap = new Map();
