@@ -1522,13 +1522,7 @@ async function getBreakoutScan() {
   const picks = chartResults.filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 10);
 
   // 讀取與結算每日 10 檔勝率紀錄
-  let histList = loadJsonSafe(BREAKOUT_HISTORY_FILE);
-  if (!Array.isArray(histList)) histList = [];
-
-  const tw = getTwDateParts();
   const twNow = tw.hhmm;
-  const isWeekend = tw.dow === 0 || tw.dow === 6;
-  const isAfterClose = isWeekend || twNow >= 1330;
   const todayStr = tw.dateStr;
   let tradeDate = todayStr;
   if (tw.dow === 6 || tw.dow === 0) {
