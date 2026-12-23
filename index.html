@@ -2141,7 +2141,7 @@
 
         document.getElementById('etfNavKpis').innerHTML = `
           <div class="etf-kpi">
-            <div class="etf-kpi-label">基準淨值（前日）</div>
+            <div class="etf-kpi-label">基準淨值（${d.baseNavDate || '前日'}）${d.baseNavStale ? '<span style="color:#f59e0b;margin-left:4px;">⚠️ 舊基準</span>' : ''}</div>
             <div class="etf-kpi-val">${fmtNum(d.baseNav, 4)}</div>
             <div class="etf-kpi-sub">發行單位 ${(d.units / 1e8).toFixed(2)} 億</div>
           </div>

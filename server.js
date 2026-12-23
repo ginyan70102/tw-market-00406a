@@ -1135,6 +1135,23 @@ async function getDailyConstituents(etfCode = '00406A') {
 
 const etfNavCacheMap = new Map();
 const etfOfficialMap = new Map();
+const moneyDjNavCache = new Map();
+
+async function fetchMoneyDjLatestNav(code) {
+  const cached = moneyDjNavCache.get(code);
+  if (cached && Date.now() - cached.time < 600000) return cached.data;
+  try {
+    const html = await fetchText(`https://www.moneydj.com/ETF/X/Basic/Basic0003.xdjhtm?etfid=${encodeURIComponent(code)}.TW`, {}, 6000);
+    const m = html.match(/淨值\((\d{4}\/\d{2}\/\d{2})\)[\s\S]{0,160}?(\d+\.\d{2,4})\(/);
+    if (m) {
+      const data = { ok: true, navDate: m[1].replace(/\//g, '-'), nav: Number(m[2]) };
+      moneyDjNavCache.set(code, { data, time: Date.now() });
+      return data;
+    }
+  } catch {}
+  return { ok: false };
+}
+
 async function getEtf00406aNav(etfCode = '00406A') {
   const code = /^00\d{2,4}[A-Za-z]?$/i.test(etfCode) ? etfCode.toUpperCase() : '00406A';
   const cachedNav = etfNavCacheMap.get(code);
@@ -1188,9 +1205,18 @@ async function getEtf00406aNav(etfCode = '00406A') {
 
   const todayStr = getTwDateParts().dateStr;
   const useCtbcFallbackBase = (cons.date !== todayStr && ctbc.ok && ctbc.prevNav > 0);
+  let mdjNav = null;
+  if (cons.date !== todayStr && !useCtbcFallbackBase) {
+    mdjNav = await fetchMoneyDjLatestNav(code);
+  }
+  const useMdjFallbackBase = !!(mdjNav && mdjNav.ok && mdjNav.nav > 0);
   const units = (useCtbcFallbackBase && ctbc.units > 0) ? ctbc.units : Number(cons.nav?.outstandingUnits || 1);
-  const baseNav = useCtbcFallbackBase ? Number(ctbc.prevNav) : Number(cons.nav?.navPerUnit || 0);
-  const totalAum = useCtbcFallbackBase ? (units * baseNav) : Number(cons.nav?.totalNetAssets || units * baseNav);
+  const baseNav = useCtbcFallbackBase
+    ? Number(ctbc.prevNav)
+    : (useMdjFallbackBase ? Number(mdjNav.nav) : Number(cons.nav?.navPerUnit || 0));
+  const baseNavDate = useMdjFallbackBase ? mdjNav.navDate : cons.date;
+  const baseNavStale = (cons.date !== todayStr && !useCtbcFallbackBase && !useMdjFallbackBase);
+  const totalAum = (useCtbcFallbackBase || useMdjFallbackBase) ? (units * baseNav) : Number(cons.nav?.totalNetAssets || units * baseNav);
 
   let totalStockPnl = 0;
   let totalStockCurVal = 0;
@@ -1331,6 +1357,8 @@ async function getEtf00406aNav(etfCode = '00406A') {
     updatedAt: getTwDateParts().fullStr,
     holdingsDate: cons.date,
     baseNav: Number(baseNav.toFixed(4)),
+    baseNavDate,
+    baseNavStale,
     units,
     marketPrice: mktPrice,
     prevMarketPrice: mktPrevClose,
