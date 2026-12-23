@@ -1354,7 +1354,7 @@
       <!-- 00406A Real-time NAV & CTBC Reconciliation -->
       <div class="etf-nav-box" id="etf00406aBox">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <div style="font-size:0.9rem;font-weight:800;color:var(--gold);">00406A 盤中即時淨值試算 &amp; 中信投信官方核對</div>
+          <div id="etfNavTitle" style="font-size:0.9rem;font-weight:800;color:var(--gold);">00406A 盤中即時淨值試算 &amp; 中信投信官方核對</div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <button id="sortNavImpactBtn" onclick="toggleStockSort('navImpact')" style="padding:4px 10px;font-size:0.76rem;">淨值影響排序 <span class="sort-ind">⇅</span></button>
             <div style="font-size:0.74rem;color:var(--muted);" id="etfNavMeta">載入部位資料中...</div>
@@ -2064,17 +2064,40 @@
     let stockSort = { field: null, dir: 'desc' };
     let etfNavMap = {};
 
+    function getActiveEtfCode(tab = getActiveTab()) {
+      if (!tab) return null;
+      if (tab.id === 'tw-00406a') return '00406A';
+      const m = String(tab.name || '').match(/(00\d{2,4}[A-Za-z]?)\s*(?:成[份分]股)/i);
+      return m ? m[1].toUpperCase() : null;
+    }
+
     async function fetch00406aNav() {
       const box = document.getElementById('etf00406aBox');
-      if (tabState.activeId !== 'tw-00406a') {
+      const tab = getActiveTab();
+      const etfCode = getActiveEtfCode(tab);
+      if (!etfCode) {
         box.classList.remove('active');
         return;
       }
       box.classList.add('active');
+      const titleEl = document.getElementById('etfNavTitle');
+      if (titleEl) titleEl.textContent = `${etfCode} 盤中即時淨值試算 & ${etfCode === '00406A' ? '中信投信' : '官方'}核對`;
       try {
-        const res = await fetch('/api/etf00406a');
+        const res = await fetch(`/api/etf00406a?code=${encodeURIComponent(etfCode)}`);
         const d = await res.json();
         if (!d.ok) return;
+
+        if (tab && Array.isArray(d.stocks) && d.stocks.length > 0 && (tab.items.length === 0 || tab.constituentsSyncedDate !== d.holdingsDate)) {
+          const prevMap = new Map(tab.items.map(i => [i.symbol, i]));
+          tab.items = d.stocks.map(s => {
+            const p = prevMap.get(s.symbol) || { shares: 0, cost: 0 };
+            return { symbol: s.symbol, shares: p.shares || 0, cost: p.cost || 0, weight: s.weight };
+          });
+          tab.constituentsSyncedDate = d.holdingsDate;
+          saveTabs();
+          renderTabsBar();
+          fetchWatchlistOnly();
+        }
 
         etfNavMap = {};
         if (Array.isArray(d.stocks)) {
@@ -2100,9 +2123,10 @@
           : (d.baseNav > 0 ? ((d.estNav - d.baseNav) / d.baseNav) * 100 : 0);
         const estChgText = `${estChg > 0 ? '+' : ''}${fmtNum(estChg, 4)} (${estChgPct > 0 ? '+' : ''}${fmtNum(estChgPct, 2)}%)`;
         const navDayKey = (d.updatedAt || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+        const navRangeKey = `etf_nav_range_${etfCode}`;
         let navRange = { date: navDayKey, high: d.estNav, low: d.estNav };
         try {
-          const savedRange = JSON.parse(localStorage.getItem('etf00406a_nav_range') || 'null');
+          const savedRange = JSON.parse(localStorage.getItem(navRangeKey) || 'null');
           if (savedRange && savedRange.date === navDayKey) {
             navRange.high = Math.max(Number(savedRange.high) || d.estNav, d.estNavHigh || d.estNav, d.estNav);
             navRange.low = Math.min(Number(savedRange.low) || d.estNav, d.estNavLow || d.estNav, d.estNav);
@@ -2110,9 +2134,10 @@
             navRange.high = Math.max(d.estNavHigh || d.estNav, d.estNav);
             navRange.low = Math.min(d.estNavLow || d.estNav, d.estNav);
           }
-          localStorage.setItem('etf00406a_nav_range', JSON.stringify(navRange));
+          localStorage.setItem(navRangeKey, JSON.stringify(navRange));
         } catch {}
-        document.getElementById('etfNavMeta').textContent = `持股基準日 ${d.holdingsDate} ｜ 中信更新 ${ctbc.ok ? (ctbc.date + ' ' + ctbc.time) : '--'}`;
+        const issuerLabel = etfCode === '00406A' ? '中信' : '投信';
+        document.getElementById('etfNavMeta').textContent = `持股基準日 ${d.holdingsDate} ｜ ${issuerLabel}更新 ${ctbc.ok ? (ctbc.date + ' ' + ctbc.time) : '--'}`;
 
         document.getElementById('etfNavKpis').innerHTML = `
           <div class="etf-kpi">
@@ -2211,8 +2236,8 @@
           </div>
         `;
 
-        if (tabStockCache['tw-00406a']) {
-          renderStocks(tabStockCache['tw-00406a']);
+        if (tabStockCache[tabState.activeId]) {
+          renderStocks(tabStockCache[tabState.activeId]);
         }
       } catch {}
     }
@@ -2252,7 +2277,7 @@
       });
       const thNav = document.getElementById('th-navImpact');
       if (thNav) {
-        thNav.style.display = (tabState.activeId === 'tw-00406a') ? 'inline-block' : 'none';
+        thNav.style.display = getActiveEtfCode() ? 'inline-block' : 'none';
         const ind = thNav.querySelector('.sort-ind');
         ind.textContent = stockSort.field === 'navImpact' ? (stockSort.dir === 'desc' ? '▼' : '▲') : '⇅';
       }
@@ -2289,13 +2314,21 @@
     }
 
     function createTab() {
-      const name = prompt('請輸入新分頁名稱（例如：AI 概念股、高股息）：');
+      const name = prompt('請輸入新分頁名稱（例如：AI 概念股、00981A成份股）：');
       if (!name || !name.trim()) return;
       const id = 'tab-' + Date.now();
       tabState.tabs.push({ id, name: name.trim(), items: [] });
       tabState.activeId = id;
       saveTabs();
       renderTabsBar();
+      updateSortHeaders();
+      if (getActiveEtfCode()) {
+        fetch00406aNav();
+      } else {
+        document.getElementById('etf00406aBox')?.classList.remove('active');
+        renderStocks([]);
+      }
+    }
       const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secInstBody', 'secBriefingBody'];
     let collapsedSections = (() => {
       try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
@@ -2448,7 +2481,7 @@
         const dec = s.price < 10 ? 3 : 2;
         const stateCls = (s.state === '盤中') ? 'state-live' : ((s.state === '盤前試撮' || s.state === '收盤試撮' || s.state === '盤前') ? 'state-pre' : ((s.state === '盤後' || s.state === '盤後收') ? 'state-night' : (s.state === '24H' ? 'state-24h' : 'state-closed')));
         const holding = tab.items.find(i => i.symbol === s.symbol || i.symbol === s.input) || { shares: 0, cost: 0 };
-        const navInfo = (tab.id === 'tw-00406a') ? etfNavMap[s.symbol] : null;
+        const navInfo = getActiveEtfCode(tab) ? etfNavMap[s.symbol] : null;
         const weightOnly = (holding.weight !== undefined && holding.weight !== null)
           ? `<span class="stock-weight">${fmtNum(holding.weight, 2)}%</span>`
           : '';
@@ -3340,7 +3373,7 @@
         if (requestedTabId === tabState.activeId && reqId === latestTabReqId) {
           renderStocks(tabStockCache[requestedTabId]);
         }
-        if (tabState.activeId === 'tw-00406a') fetch00406aNav();
+        if (getActiveEtfCode()) fetch00406aNav();
         if (!collapsedSections['secBreakoutBody']) fetchBreakoutScan();
       } catch {}
     }
@@ -3400,7 +3433,7 @@
         if (requestedTabId === tabState.activeId && reqId === latestTabReqId) {
           renderStocks(tabStockCache[requestedTabId]);
         }
-        if (tabState.activeId === 'tw-00406a') fetch00406aNav();
+        if (getActiveEtfCode()) fetch00406aNav();
         if (!collapsedSections['secBreakoutBody']) fetchBreakoutScan();
       } catch (err) {
         document.getElementById('lastUpdated').textContent = '連線失敗（請確認本機伺服器執行中）';

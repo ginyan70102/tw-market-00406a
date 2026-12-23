@@ -1078,15 +1078,22 @@ async function getMarketBriefing() {
   return briefingCache;
 }
 
-async function getDailyConstituents() {
+const consCacheMap = new Map();
+async function getDailyConstituents(etfCode = '00406A') {
+  const code = /^00\d{2,4}[A-Za-z]?$/i.test(etfCode) ? etfCode.toUpperCase() : '00406A';
   const todayStr = getTwDateParts().dateStr;
-  const cached = loadJsonSafe(CONS_CACHE_FILE);
+  const memCached = consCacheMap.get(code);
+  if (memCached && memCached.ok && memCached.date === todayStr && memCached.etf00406a?.length > 0 && memCached.nav) {
+    return memCached;
+  }
+  const cached = code === '00406A' ? loadJsonSafe(CONS_CACHE_FILE) : null;
   if (cached && cached.ok && cached.date === todayStr && cached.etf00406a?.length > 0 && cached.nav) {
+    consCacheMap.set(code, cached);
     return cached;
   }
   try {
     const [hJson, otcList] = await Promise.all([
-      fetchJson('https://www.wantgoo.com/stock/etf/00406A/all-constituent-combine-data', { Referer: 'https://www.wantgoo.com/stock/etf/00406A/constituent' }, 10000),
+      fetchJson(`https://www.wantgoo.com/stock/etf/${code}/all-constituent-combine-data`, { Referer: `https://www.wantgoo.com/stock/etf/${code}/constituent` }, 10000),
       fetchJson('https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O', {}, 6000).catch(() => []),
     ]);
     const otcSet = new Set(otcList.map(r => String(r.SecuritiesCompanyCode || '')));
@@ -1094,9 +1101,9 @@ async function getDailyConstituents() {
       .slice()
       .sort((a, b) => Number(b.weight) - Number(a.weight))
       .map(s => {
-        const code = String(s.stockCode || '');
+        const sc = String(s.stockCode || '');
         return {
-          symbol: `${code}${otcSet.has(code) ? '.TWO' : '.TW'}`,
+          symbol: `${sc}${otcSet.has(sc) ? '.TWO' : '.TW'}`,
           name: String(s.stockName || ''),
           shares: Number(s.shares || 0),
           weight: Number(Number(s.weight).toFixed(2)),
@@ -1104,6 +1111,7 @@ async function getDailyConstituents() {
       });
     const out = {
       ok: true,
+      code,
       date: todayStr,
       nav: hJson.nav,
       futures: (hJson.futuresPositions || []).map(f => ({
@@ -1115,18 +1123,24 @@ async function getDailyConstituents() {
       })),
       etf00406a: items,
     };
-    saveJsonSafe(CONS_CACHE_FILE, out);
+    consCacheMap.set(code, out);
+    if (code === '00406A') saveJsonSafe(CONS_CACHE_FILE, out);
     return out;
   } catch {
+    if (memCached && memCached.ok) return memCached;
     if (cached && cached.ok) return cached;
-    return { ok: false, error: '無法更新每日成分股資料' };
+    return { ok: false, error: `無法更新 ${code} 每日成分股資料` };
   }
 }
 
-async function getEtf00406aNav() {
-  if (etf00406aCache && Date.now() - etf00406aCacheTime < 10000) return etf00406aCache;
-  const cons = await getDailyConstituents();
-  if (!cons.ok) return { ok: false, error: '無法取得 00406A 持股資料' };
+const etfNavCacheMap = new Map();
+const etfOfficialMap = new Map();
+async function getEtf00406aNav(etfCode = '00406A') {
+  const code = /^00\d{2,4}[A-Za-z]?$/i.test(etfCode) ? etfCode.toUpperCase() : '00406A';
+  const cachedNav = etfNavCacheMap.get(code);
+  if (cachedNav && Date.now() - cachedNav.time < 10000) return cachedNav.data;
+  const cons = await getDailyConstituents(code);
+  if (!cons.ok) return { ok: false, error: `無法取得 ${code} 持股資料` };
 
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
   const fbMaps = wgMap ? { twseMap: new Map(), cnyesMap: new Map() } : await fetchTwBatchFallback(cons.etf00406a.map(e => e.symbol), false);
@@ -1134,7 +1148,7 @@ async function getEtf00406aNav() {
   const needCtbc = !ctbcCache || Date.now() - ctbcCacheTime >= 45000;
 
   const [cnyesRes, txf1, txf0, ctbcRes] = await Promise.all([
-    fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWF:TXF:FUTURES,TWS:00406A:STOCK?_=${tsNonce}`, {}, 4000).catch(() => null),
+    fetchJson(`https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWF:TXF:FUTURES,TWS:${code}:STOCK?_=${tsNonce}`, {}, 4000).catch(() => null),
     fetchTaifexPost('1').catch(() => null),
     fetchTaifexPost('0').catch(() => null),
     needCtbc
@@ -1145,29 +1159,30 @@ async function getEtf00406aNav() {
   const cnyesMap = {};
   if (cnyesRes?.data) for (const item of cnyesRes.data) if (item['0']) cnyesMap[item['0']] = item;
 
-  let ctbc = { ok: false };
   if (ctbcRes?.a1) {
-    const found = ctbcRes.a1.flatMap(g => g.msgArray || []).find(m => m.a === '00406A');
-    if (found) {
-      ctbc = {
-        ok: true,
-        marketPrice: Number(found.e),
-        officialNav: Number(found.f),
-        premDiscPct: Number(found.g),
-        prevNav: Number(found.h),
-        units: Number(found.c || 0),
-        date: found.i,
-        time: found.j,
-      };
-      ctbcCache = ctbc;
-      ctbcCacheTime = Date.now();
+    for (const m of ctbcRes.a1.flatMap(g => g.msgArray || [])) {
+      if (m.a) {
+        etfOfficialMap.set(String(m.a).toUpperCase(), {
+          ok: true,
+          marketPrice: Number(m.e),
+          officialNav: Number(m.f),
+          premDiscPct: Number(m.g),
+          prevNav: Number(m.h),
+          units: Number(m.c || 0),
+          date: m.i,
+          time: m.j,
+        });
+      }
     }
+    ctbcCacheTime = Date.now();
+    if (etfOfficialMap.has('00406A')) ctbcCache = etfOfficialMap.get('00406A');
   }
-  const c00406 = cnyesMap['TWS:00406A:STOCK']
-    ? parseCnyesItem(cnyesMap['TWS:00406A:STOCK'], '00406A.TW', '00406A.TW')
+
+  let ctbc = etfOfficialMap.get(code) ? { ...etfOfficialMap.get(code) } : { ok: false };
+  const c00406 = cnyesMap[`TWS:${code}:STOCK`]
+    ? parseCnyesItem(cnyesMap[`TWS:${code}:STOCK`], `${code}.TW`, `${code}.TW`)
     : null;
-  if (!ctbc.ok && ctbcCache) ctbc = ctbcCache;
-  else if (!ctbc.ok && c00406?.ok) {
+  if (!ctbc.ok && c00406?.ok) {
     ctbc.marketPrice = c00406.price;
   }
 
@@ -1301,15 +1316,18 @@ async function getEtf00406aNav() {
   const estNavRounded = Number(estNav.toFixed(4));
   const estNavChange = Number((estNavRounded - baseNav).toFixed(4));
   const estNavChangePct = baseNav > 0 ? Number((((estNavRounded - baseNav) / baseNav) * 100).toFixed(2)) : 0;
-  if (!global.etf00406aNavStats || global.etf00406aNavStats.date !== todayStr) {
-    global.etf00406aNavStats = { date: todayStr, estHigh: estNavRounded, estLow: estNavRounded };
+  if (!global.etfNavStatsMap) global.etfNavStatsMap = {};
+  const navStats = global.etfNavStatsMap[code];
+  if (!navStats || navStats.date !== todayStr) {
+    global.etfNavStatsMap[code] = { date: todayStr, estHigh: estNavRounded, estLow: estNavRounded };
   } else {
-    if (estNavRounded > global.etf00406aNavStats.estHigh) global.etf00406aNavStats.estHigh = estNavRounded;
-    if (estNavRounded < global.etf00406aNavStats.estLow) global.etf00406aNavStats.estLow = estNavRounded;
+    if (estNavRounded > navStats.estHigh) navStats.estHigh = estNavRounded;
+    if (estNavRounded < navStats.estLow) navStats.estLow = estNavRounded;
   }
 
   const resObj = {
     ok: true,
+    code,
     updatedAt: getTwDateParts().fullStr,
     holdingsDate: cons.date,
     baseNav: Number(baseNav.toFixed(4)),
@@ -1337,15 +1355,14 @@ async function getEtf00406aNav() {
     estNav: estNavRounded,
     estNavChange,
     estNavChangePct,
-    estNavHigh: global.etf00406aNavStats.estHigh,
-    estNavLow: global.etf00406aNavStats.estLow,
+    estNavHigh: global.etfNavStatsMap[code].estHigh,
+    estNavLow: global.etfNavStatsMap[code].estLow,
     options: optDetails,
     ctbc,
     diffVsCtbc: ctbc.ok ? Number((ctbc.officialNav - estNav).toFixed(4)) : null,
     stocks: stockRows,
   };
-  etf00406aCache = resObj;
-  etf00406aCacheTime = Date.now();
+  etfNavCacheMap.set(code, { data: resObj, time: Date.now() });
   return resObj;
 }
 
@@ -1907,9 +1924,11 @@ const server = http.createServer(async (req, res) => {
     } else if (pathname === '/api/briefing') {
       sendJson(res, 200, await getMarketBriefing());
     } else if (pathname === '/api/constituents') {
-      sendJson(res, 200, await getDailyConstituents());
-    } else if (pathname === '/api/etf00406a') {
-      sendJson(res, 200, await getEtf00406aNav());
+      const code = (urlObj.searchParams.get('code') || '00406A').trim().toUpperCase();
+      sendJson(res, 200, await getDailyConstituents(code));
+    } else if (pathname === '/api/etf00406a' || pathname === '/api/etf-nav') {
+      const code = (urlObj.searchParams.get('code') || '00406A').trim().toUpperCase();
+      sendJson(res, 200, await getEtf00406aNav(code));
     } else {
       res.writeHead(404);
       res.end('Not Found');
