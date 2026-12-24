@@ -2601,11 +2601,19 @@
       renderChartData(lastChartData);
     }
 
+    let jhnMonthlyMap = (() => {
+      try { return JSON.parse(localStorage.getItem('chart_jhn_monthly_v1') || '{}') || {}; } catch { return {}; }
+    })();
+
     function resetJhnMa() {
       if (!lastChartData) return;
       delete jhnCustomMap[`${currentChartSym}:${currentChartRange}:short`];
       delete jhnCustomMap[`${currentChartSym}:${currentChartRange}:long`];
-      try { localStorage.setItem('chart_jhn_custom_v2', JSON.stringify(jhnCustomMap)); } catch {}
+      delete jhnMonthlyMap[`${currentChartSym}:${currentChartRange}`];
+      try {
+        localStorage.setItem('chart_jhn_custom_v2', JSON.stringify(jhnCustomMap));
+        localStorage.setItem('chart_jhn_monthly_v1', JSON.stringify(jhnMonthlyMap));
+      } catch {}
       renderChartData(lastChartData);
     }
 
@@ -2695,16 +2703,29 @@
     }
 
     function findJinHuNanDualMa(candles) {
-      const len = candles.length;
+      const nowTw = new Date(Date.now() + 8 * 3600 * 1000);
+      const curMonth = nowTw.toISOString().slice(0, 7);
+      const cacheKey = `${currentChartSym}:${currentChartRange}`;
+      const cached = jhnMonthlyMap[cacheKey];
+      if (cached && cached.month === curMonth && cached.shortN > 0 && cached.longN > 0) {
+        return { shortN: cached.shortN, longN: cached.longN, month: curMonth };
+      }
+
+      // 僅取近 6 個月 K 棒（約 130 個交易日）進行計算，貼合近期走勢
+      const recentCandles = candles.length > 130 ? candles.slice(-130) : candles;
+      const len = recentCandles.length;
       if (len < 30) {
         return {
           shortN: Math.min(18, Math.max(5, Math.floor(len / 3))),
-          longN: Math.min(55, Math.max(10, Math.floor(len * 0.6)))
+          longN: Math.min(55, Math.max(10, Math.floor(len * 0.6))),
+          month: curMonth,
         };
       }
-      const shortN = scanBestMaInRange(candles, 12, 32, 16, 25, 240);
-      const longN = len >= 50 ? scanBestMaInRange(candles, Math.max(38, shortN + 15), 95, 48, 72, 420) : Math.min(55, len - 5);
-      return { shortN, longN };
+      const shortN = scanBestMaInRange(recentCandles, 12, 32, 16, 25, 130);
+      const longN = len >= 50 ? scanBestMaInRange(recentCandles, Math.max(38, shortN + 15), 85, 48, 65, 130) : Math.min(55, len - 5);
+      jhnMonthlyMap[cacheKey] = { month: curMonth, shortN, longN };
+      try { localStorage.setItem('chart_jhn_monthly_v1', JSON.stringify(jhnMonthlyMap)); } catch {}
+      return { shortN, longN, month: curMonth };
     }
 
     function evaluateJinHuNanSignal(candles, shortSma, longSma, shortN, longN) {
@@ -2954,7 +2975,7 @@
         sigBox.style.borderColor = sig.border;
         sigBadge.textContent = sig.title;
         sigBadge.style.color = sig.color;
-        sigDetail.textContent = sig.detail;
+        sigDetail.textContent = `${sig.detail}（近6月K線・${autoDual.month || ''}月鎖定）`;
       }
 
       const defaultVisible = w < 520 ? 52 : 90;
