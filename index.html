@@ -2372,8 +2372,6 @@
     }
 
     applyCollapsedSections();
-    fetchAll();
-    }
 
     function deleteCurrentTab() {
       if (tabState.tabs.length <= 1) return;
@@ -2383,50 +2381,9 @@
       tabState.activeId = tabState.tabs[0].id;
       saveTabs();
       renderTabsBar();
-      const SECTION_IDS = ['grid-tw', 'grid-intl', 'heatmapGrid', 'secBreakoutBody', 'secWatchlistBody', 'secInstBody', 'secBriefingBody'];
-    let collapsedSections = (() => {
-      try { return JSON.parse(localStorage.getItem('market_collapsed_sections_v1') || '{}') || {}; } catch { return {}; }
-    })();
-
-    function applyCollapsedSections() {
-      let collapsedCount = 0;
-      SECTION_IDS.forEach(id => {
-        const sec = document.getElementById(id);
-        const btn = document.querySelector(`[data-sec-btn="${id}"]`);
-        const isCol = !!collapsedSections[id];
-        if (isCol) collapsedCount++;
-        if (sec) sec.classList.toggle('section-collapsed', isCol);
-        if (btn) {
-          btn.textContent = isCol ? '▸ 展開' : '▾ 收合';
-          btn.classList.toggle('is-collapsed', isCol);
-        }
-      });
-      const allBtn = document.getElementById('toggleAllSecBtn');
-      if (allBtn) {
-        const showExpandAll = collapsedCount >= SECTION_IDS.length / 2;
-        allBtn.textContent = showExpandAll ? '▸ 全部展開' : '▾ 全部收合';
-        allBtn.style.color = showExpandAll ? '#fef08a' : '#7dd3fc';
-        allBtn.style.borderColor = showExpandAll ? 'rgba(251, 191, 36, 0.75)' : 'rgba(56, 189, 248, 0.45)';
-        allBtn.style.background = showExpandAll ? 'rgba(245, 158, 11, 0.22)' : 'rgba(56, 189, 248, 0.12)';
-      }
-    }
-
-    function toggleSection(id) {
-      collapsedSections[id] = !collapsedSections[id];
-      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
-      applyCollapsedSections();
-    }
-
-    function toggleAllSections() {
-      const collapsedCount = SECTION_IDS.filter(id => collapsedSections[id]).length;
-      const shouldExpandAll = collapsedCount >= SECTION_IDS.length / 2;
-      SECTION_IDS.forEach(id => { collapsedSections[id] = !shouldExpandAll; });
-      try { localStorage.setItem('market_collapsed_sections_v1', JSON.stringify(collapsedSections)); } catch {}
-      applyCollapsedSections();
-    }
-
-    applyCollapsedSections();
-    fetchAll();
+      updateSortHeaders();
+      fetchWatchlistOnly();
+      fetch00406aNav();
     }
 
     function updateHolding(sym, field, val) {
