@@ -1536,6 +1536,7 @@
       <div class="jhn-signal-box" id="jhnSignalBox">
         <span class="jhn-signal-badge" id="jhnSignalBadge">計算建議中...</span>
         <span id="jhnSignalDetail" style="color:var(--silver);font-size:0.74rem;"></span>
+        <div id="jhnBreakoutStats" style="width:100%;margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.73rem;color:var(--silver);font-family:var(--mono);display:flex;flex-wrap:wrap;gap:10px;"></div>
       </div>
       <div class="chart-tooltip" id="chartTooltip">移動滑鼠或手指滑動可檢視開高低收、成交量與均線</div>
       <div class="chart-stage">
@@ -2728,6 +2729,33 @@
       return { shortN, longN, month: curMonth };
     }
 
+    function calcMaBreakoutWinRate(candles, sma, lookbackBars = 130) {
+      const len = candles.length;
+      if (len < 5) return { total: 0, wins: 0, rate: null };
+      const start = Math.max(1, len - lookbackBars);
+      let total = 0, wins = 0;
+      for (let i = start; i < len - 1; i++) {
+        const m = sma[i], pm = sma[i - 1];
+        if (m == null || pm == null || m <= 0 || pm <= 0) continue;
+        const c = candles[i], pc = candles[i - 1], nextC = candles[i + 1];
+        // 由下往上突破：前日收在均線下方或平盤，當日盤中/收盤突破均線上 1%~1.5%
+        const crossedUp = pc.close <= pm && c.high >= m * 1.01 && c.close > m;
+        if (!crossedUp) continue;
+        const buyPrice = (c.close >= m * 1.01 && c.close <= m * 1.015)
+          ? c.close
+          : (c.low <= m * 1.015 ? m * 1.0125 : c.close);
+        total++;
+        if (nextC.close > buyPrice) wins++;
+      }
+      return { total, wins, rate: total > 0 ? (wins / total) * 100 : null };
+    }
+
+    function fmtWinRateTag(stat) {
+      if (!stat || stat.total === 0) return '<span style="color:var(--muted);">無訊號 (0/0)</span>';
+      const cls = stat.rate >= 50 ? 'is-up' : 'is-down';
+      return `<b class="${cls}">${fmtNum(stat.rate, 1)}%</b> (${stat.wins}/${stat.total}次)`;
+    }
+
     function evaluateJinHuNanSignal(candles, shortSma, longSma, shortN, longN) {
       const i = candles.length - 1;
       if (i < 3 || !shortSma[i] || !shortSma[i - 1]) {
@@ -2976,6 +3004,18 @@
         sigBadge.textContent = sig.title;
         sigBadge.style.color = sig.color;
         sigDetail.textContent = `${sig.detail}（近6月K線・${autoDual.month || ''}月鎖定）`;
+      }
+      const statsEl = document.getElementById('jhnBreakoutStats');
+      if (statsEl) {
+        const s6 = calcMaBreakoutWinRate(candles, jhnShortFull, 130);
+        const sAll = calcMaBreakoutWinRate(candles, jhnShortFull, candles.length);
+        const l6 = calcMaBreakoutWinRate(candles, jhnLongFull, 130);
+        const lAll = calcMaBreakoutWinRate(candles, jhnLongFull, candles.length);
+        statsEl.innerHTML = `
+          <span>📈 突破+1~1.5%隔日續漲率：</span>
+          <span>短 ${jhnShortN}MA [近6月 ${fmtWinRateTag(s6)}｜全區間 ${fmtWinRateTag(sAll)}]</span>
+          <span>長 ${jhnLongN}MA [近6月 ${fmtWinRateTag(l6)}｜全區間 ${fmtWinRateTag(lAll)}]</span>
+        `;
       }
 
       const defaultVisible = w < 520 ? 52 : 90;
