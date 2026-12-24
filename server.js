@@ -1218,6 +1218,9 @@ async function getEtf00406aNav(etfCode = '00406A') {
   const baseNavStale = (cons.date !== todayStr && !useCtbcFallbackBase && !useMdjFallbackBase);
   const totalAum = (useCtbcFallbackBase || useMdjFallbackBase) ? (units * baseNav) : Number(cons.nav?.totalNetAssets || units * baseNav);
 
+  const twNowParts = getTwDateParts();
+  const isTwTradingDay = twNowParts.isWeekday && twNowParts.twNow >= 830;
+
   let totalStockPnl = 0;
   let totalStockCurVal = 0;
   let totalStockPrevVal = 0;
@@ -1229,9 +1232,11 @@ async function getEtf00406aNav(etfCode = '00406A') {
     if (!q) q = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), entry.symbol, entry.symbol);
     q = resolveFreshQuote(`STK:${entry.symbol}`, q, true, false);
     const shares = Number(entry.shares || 0);
-    const chg = q?.ok ? Number(q.change) : 0;
+    const isTodayStock = isTwTradingDay && q?.ok && String(q.marketTime || '').startsWith(todayStr);
     const curP = q?.ok ? Number(q.price) : 0;
-    const prvP = q?.ok && q.prevClose ? Number(q.prevClose) : curP;
+    const chg = isTodayStock ? Number(q.change) : 0;
+    const chgPct = isTodayStock ? q.changePct : 0;
+    const prvP = isTodayStock && q.prevClose ? Number(q.prevClose) : curP;
     const pnl = shares * chg;
     totalStockPnl += pnl;
     totalStockCurVal += shares * curP;
@@ -1243,7 +1248,7 @@ async function getEtf00406aNav(etfCode = '00406A') {
       shares,
       price: q?.ok ? q.price : null,
       change: chg,
-      changePct: q?.ok ? q.changePct : 0,
+      changePct: chgPct,
       pnl: Math.round(pnl),
       navImpact: Number((pnl / units).toFixed(5)),
     };
