@@ -2153,7 +2153,7 @@
           <div class="etf-kpi">
             <div class="etf-kpi-label">試算預估淨值（股＋期＋權推算）</div>
             <div class="etf-kpi-val ${estCls}">${fmtNum(d.estNav, 4)}</div>
-            <div class="etf-kpi-sub">股 ${d.stockNavImpact >= 0 ? '+' : ''}${fmtNum(d.stockNavImpact, 4)} / 期 ${d.futNavImpact >= 0 ? '+' : ''}${fmtNum(d.futNavImpact, 4)} / 權 ${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)}</div>
+            <div class="etf-kpi-sub">股 <span class="${dirClass(d.stockNavImpact)}" style="font-weight:700;">${d.stockNavImpact >= 0 ? '+' : ''}${fmtNum(d.stockNavImpact, 4)}</span> / 期 <span class="${dirClass(d.futNavImpact)}" style="font-weight:700;">${d.futNavImpact >= 0 ? '+' : ''}${fmtNum(d.futNavImpact, 4)}</span> / 權 <span class="${dirClass(d.optEstNavImpact)}" style="font-weight:700;">${d.optEstNavImpact >= 0 ? '+' : ''}${fmtNum(d.optEstNavImpact, 4)}</span></div>
             <div class="etf-kpi-sub">淨值漲跌 <span class="${estCls}" style="font-weight:700;">${estChgText}</span></div>
             <div class="etf-kpi-sub">最高 ${fmtNum(navRange.high, 4)} ｜ 最低 ${fmtNum(navRange.low, 4)}</div>
           </div>
