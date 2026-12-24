@@ -1159,8 +1159,12 @@ async function getEtf00406aNav(etfCode = '00406A') {
   const cons = await getDailyConstituents(code);
   if (!cons.ok) return { ok: false, error: `無法取得 ${code} 持股資料` };
 
+  const twNowPre = getTwDateParts();
+  const isPreOpenEtf = twNowPre.isWeekday && twNowPre.twNow >= 830 && twNowPre.twNow < 900;
   const [wgMap, twNames] = await Promise.all([getWantGooQuoteMap(), getTwNameMap()]);
-  const fbMaps = wgMap ? { twseMap: new Map(), cnyesMap: new Map() } : await fetchTwBatchFallback(cons.etf00406a.map(e => e.symbol), false);
+  const fbMaps = (wgMap && !isPreOpenEtf)
+    ? { twseMap: new Map(), cnyesMap: new Map() }
+    : await fetchTwBatchFallback([...cons.etf00406a.map(e => e.symbol), `${code}.TW`], false);
   const tsNonce = Date.now();
   const needCtbc = !ctbcCache || Date.now() - ctbcCacheTime >= 45000;
 
@@ -1225,11 +1229,12 @@ async function getEtf00406aNav(etfCode = '00406A') {
   let totalStockCurVal = 0;
   let totalStockPrevVal = 0;
   const stockRows = cons.etf00406a.map(entry => {
-    const code = entry.symbol.split('.')[0];
-    const nm = twNames.get(code) || entry.name;
-    let q = wgMap ? parseWantGooItem(wgMap.get(code), entry.symbol, entry.symbol, nm) : null;
-    if (!q) q = parseTwseItem(fbMaps.twseMap.get(code), entry.symbol, entry.symbol);
-    if (!q) q = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${code}:STOCK`), entry.symbol, entry.symbol);
+    const sc = entry.symbol.split('.')[0];
+    const nm = twNames.get(sc) || entry.name;
+    let q = (isPreOpenEtf && fbMaps.twseMap.get(sc)) ? parseTwseItem(fbMaps.twseMap.get(sc), entry.symbol, entry.symbol) : null;
+    if (!q && wgMap) q = parseWantGooItem(wgMap.get(sc), entry.symbol, entry.symbol, nm);
+    if (!q) q = parseTwseItem(fbMaps.twseMap.get(sc), entry.symbol, entry.symbol);
+    if (!q) q = parseCnyesItem(fbMaps.cnyesMap.get(`TWS:${sc}:STOCK`), entry.symbol, entry.symbol);
     q = resolveFreshQuote(`STK:${entry.symbol}`, q, true, false);
     const shares = Number(entry.shares || 0);
     const isTodayStock = isTwTradingDay && q?.ok && String(q.marketTime || '').startsWith(todayStr);
@@ -1333,16 +1338,17 @@ async function getEtf00406aNav(etfCode = '00406A') {
   const optEstNavImpact = optEstPnl / units;
   const estNav = baseNav + stockNavImpact + futNavImpact + optEstNavImpact;
 
-  const mktPrice = (ctbc.ok && ctbc.marketPrice) ? Number(ctbc.marketPrice) : (c00406?.ok ? Number(c00406.price) : null);
-  const mktPrevClose = (c00406?.ok && c00406.prevClose != null) ? Number(c00406.prevClose) : null;
-  const mktHigh = (c00406?.ok && c00406.dayHigh != null) ? Number(c00406.dayHigh) : null;
-  const mktLow = (c00406?.ok && c00406.dayLow != null) ? Number(c00406.dayLow) : null;
-  const mktChange = (mktPrice != null && mktPrevClose != null)
-    ? Number((mktPrice - mktPrevClose).toFixed(2))
-    : (c00406?.ok ? c00406.change : null);
-  const mktChangePct = (mktPrice != null && mktPrevClose > 0)
-    ? Number((((mktPrice - mktPrevClose) / mktPrevClose) * 100).toFixed(2))
-    : (c00406?.ok ? c00406.changePct : null);
+  const preEtfQ = (isPreOpenEtf && fbMaps.twseMap.get(code))
+    ? resolveFreshQuote(`STK:${code}.TW`, parseTwseItem(fbMaps.twseMap.get(code), `${code}.TW`, `${code}.TW`), true, false)
+    : null;
+  const usePreEtf = !!(isPreOpenEtf && preEtfQ?.ok && preEtfQ.price > 0);
+  const mktPrice = usePreEtf ? Number(preEtfQ.price) : ((ctbc.ok && ctbc.marketPrice) ? Number(ctbc.marketPrice) : (c00406?.ok ? Number(c00406.price) : null));
+  const mktPrevClose = usePreEtf && preEtfQ.prevClose != null ? Number(preEtfQ.prevClose) : ((c00406?.ok && c00406.prevClose != null) ? Number(c00406.prevClose) : null);
+  const mktHigh = usePreEtf && preEtfQ.dayHigh != null ? Number(preEtfQ.dayHigh) : ((c00406?.ok && c00406.dayHigh != null) ? Number(c00406.dayHigh) : null);
+  const mktLow = usePreEtf && preEtfQ.dayLow != null ? Number(preEtfQ.dayLow) : ((c00406?.ok && c00406.dayLow != null) ? Number(c00406.dayLow) : null);
+  const mktChange = usePreEtf ? preEtfQ.change : ((mktPrice != null && mktPrevClose != null) ? Number((mktPrice - mktPrevClose).toFixed(2)) : (c00406?.ok ? c00406.change : null));
+  const mktChangePct = usePreEtf ? preEtfQ.changePct : ((mktPrice != null && mktPrevClose > 0) ? Number((((mktPrice - mktPrevClose) / mktPrevClose) * 100).toFixed(2)) : (c00406?.ok ? c00406.changePct : null));
+  const mktState = usePreEtf ? preEtfQ.state : (c00406?.ok ? c00406.state : '');
 
   const estNavRounded = Number(estNav.toFixed(4));
   const estNavChange = Number((estNavRounded - baseNav).toFixed(4));
@@ -1366,6 +1372,7 @@ async function getEtf00406aNav(etfCode = '00406A') {
     baseNavStale,
     units,
     marketPrice: mktPrice,
+    marketState: mktState,
     prevMarketPrice: mktPrevClose,
     marketHigh: mktHigh,
     marketLow: mktLow,

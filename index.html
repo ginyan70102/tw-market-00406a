@@ -2161,7 +2161,7 @@
             <div class="etf-kpi-label">中信官方即時預估淨值</div>
             <div class="etf-kpi-val" style="color:var(--accent);">${ctbc.ok ? fmtNum(ctbc.officialNav, 4) : '暫時限流'}</div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 4px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);">
-              <span style="font-size:0.74rem;color:var(--muted);">即時市價</span>
+              <span style="font-size:0.74rem;color:var(--muted);">即時市價${d.marketState === '盤前試撮' ? '<span style="color:#f59e0b;margin-left:3px;font-weight:700;">(試撮)</span>' : ''}</span>
               <span id="etf00406aLiveMktPrice" class="${mktCls}" style="font-family:var(--mono);font-size:1.08rem;font-weight:800;">${mktPrice ? fmtNum(mktPrice, 2) : '--'}</span>
               <span class="badge ${dirClass(ctbc.premDiscPct || 0)}" style="margin-left:auto;font-size:0.78rem;font-weight:800;padding:2px 8px;">${ctbc.ok ? ((ctbc.premDiscPct > 0 ? '溢價 +' : (ctbc.premDiscPct < 0 ? '折價 ' : '平價 ')) + fmtNum(ctbc.premDiscPct, 2) + '%') : '折溢價 --'}</span>
             </div>
