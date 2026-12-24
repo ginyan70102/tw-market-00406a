@@ -988,6 +988,41 @@ async function fetchChartHistory(symbol, range = '1d', tf = '') {
       });
       series.push({ time: tLabel, value: Number(cVal.toFixed(4)) });
     }
+    if (interval === '1d' && candles.length > 0) {
+      const twNow = getTwDateParts();
+      if (twNow.isWeekday && twNow.twNow >= 900 && candles[candles.length - 1].time !== twNow.dateStr) {
+        let wgKey = null;
+        let isIdx = false;
+        if (symbol === 'TAIEX') { wgKey = '0000'; isIdx = true; }
+        else if (symbol === 'OTC') { wgKey = 'TWO'; isIdx = true; }
+        else {
+          const mSym = symbol.match(/^(\d{4,6}[A-Za-z]?)\.(TW|TWO)$/i);
+          if (mSym) wgKey = mSym[1];
+        }
+        if (wgKey) {
+          const wgMap = await getWantGooQuoteMap();
+          const wg = wgMap ? wgMap.get(wgKey) : null;
+          if (wg && wg.open > 0 && wg.close > 0 && wg.time && formatMsToTw(Number(wg.time)).startsWith(twNow.dateStr)) {
+            const cVal = Number(wg.close);
+            const oVal = Number(wg.open);
+            const hVal = wg.high > 0 ? Number(wg.high) : Math.max(oVal, cVal);
+            const lVal = wg.low > 0 ? Number(wg.low) : Math.min(oVal, cVal);
+            const vVal = isIdx
+              ? (wg.millionAmount > 0 ? Math.round(Number(wg.millionAmount) * 1e6) : 0)
+              : (wg.volume != null ? Math.round(Number(wg.volume) * 1000) : 0);
+            candles.push({
+              time: twNow.dateStr,
+              open: Number(oVal.toFixed(4)),
+              high: Number(hVal.toFixed(4)),
+              low: Number(lVal.toFixed(4)),
+              close: Number(cVal.toFixed(4)),
+              volume: vVal,
+            });
+            series.push({ time: twNow.dateStr, value: Number(cVal.toFixed(4)) });
+          }
+        }
+      }
+    }
     const sliced = candles.length > 2000 ? candles.slice(-2000) : candles;
     return { ok: sliced.length > 0, symbol, range: reqRange, tf, series, candles: sliced };
   } catch {
