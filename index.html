@@ -2758,6 +2758,33 @@
       return `<b class="${cls}">${fmtNum(stat.rate, 1)}%</b> (${stat.wins}/${stat.total}次)`;
     }
 
+    function calcTwEstVolumeClient(volume) {
+      if (!volume || volume <= 0) return 0;
+      const nowTw = new Date(Date.now() + 8 * 3600 * 1000);
+      const dow = nowTw.getUTCDay();
+      const twHhmm = nowTw.getUTCHours() * 100 + nowTw.getUTCMinutes();
+      if (dow >= 1 && dow <= 5 && twHhmm >= 900 && twHhmm < 1330) {
+        let elapsed = (nowTw.getUTCHours() - 9) * 60 + nowTw.getUTCMinutes() + nowTw.getUTCSeconds() / 60;
+        elapsed = Math.max(1.0, Math.min(270.0, elapsed));
+        const curve = [
+          [0, 0], [5, 0.09], [15, 0.165], [30, 0.245], [60, 0.385],
+          [90, 0.495], [120, 0.58], [150, 0.655], [180, 0.725],
+          [210, 0.8], [240, 0.885], [265, 0.96], [270, 1.0],
+        ];
+        let cumShare = 1.0;
+        for (let k = 1; k < curve.length; k++) {
+          const [m0, s0] = curve[k - 1];
+          const [m1, s1] = curve[k];
+          if (elapsed <= m1) {
+            cumShare = s0 + ((elapsed - m0) / (m1 - m0)) * (s1 - s0);
+            break;
+          }
+        }
+        return Math.round(volume / Math.max(0.05, cumShare));
+      }
+      return Math.round(volume);
+    }
+
     function evaluateJinHuNanSignal(candles, shortSma, longSma, shortN, longN) {
       const i = candles.length - 1;
       if (i < 3 || !shortSma[i] || !shortSma[i - 1]) {
@@ -2782,6 +2809,12 @@
       const prevVolRatio = pc.volume > 0 ? (c.volume / pc.volume) : 1;
       const hasVol = pc.volume > 0 ? (prevVolRatio >= 1.3) : (avgV > 0 ? volRatio >= 1.3 : true);
       const volDesc = pc.volume > 0 ? `量${fmtNum(prevVolRatio, 2)}x(${prevVolRatio >= 1.3 ? '≥1.3x' : '<1.3x'})` : '無即時量';
+      const nowTwSig = new Date(Date.now() + 8 * 3600 * 1000);
+      const todayTwSig = nowTwSig.toISOString().slice(0, 10);
+      const twHhmmSig = nowTwSig.getUTCHours() * 100 + nowTwSig.getUTCMinutes();
+      const isTwIntradaySig = /\.(TW|TWO)$/i.test(currentChartSym) && c.time === todayTwSig && twHhmmSig >= 900 && twHhmmSig < 1330;
+      const estVolSig = isTwIntradaySig ? calcTwEstVolumeClient(c.volume) : c.volume;
+      const estPrevRatio = pc.volume > 0 ? (estVolSig / pc.volume) : 1;
 
       // 檢查近 7 根是否反覆穿過短均線（盤整/均線糾結特徵）
       let crosses = 0;
@@ -2802,6 +2835,21 @@
           title: `買進訊號成立：帶量站上生命線 +${fmtNum(distPct, 2)}%（達1%~1.5%門檻·${volDesc}）`,
           detail: `${slopeText} ｜ ${dualAlign} ${note}`,
           color: '#f43f5e', bg: 'rgba(244,63,94,0.16)', border: 'rgba(244,63,94,0.48)'
+        };
+      }
+      if (distPct >= 1.0 && wasBelowOrNear && !hasVol && isTwIntradaySig && pc.volume > 0) {
+        const estLots = Math.round(estVolSig / 1000);
+        if (estPrevRatio >= 1.3) {
+          return {
+            title: `買進觀察（預估量達標）：突破生命線 +${fmtNum(distPct, 2)}%（預估 ${fmtNum(estLots, 0)} 張 = ${fmtNum(estPrevRatio, 2)}x 前日）`,
+            detail: `${slopeText} ｜ ${dualAlign} ｜ 目前實際量 ${fmtNum(prevVolRatio, 2)}x，依盤中曲線推算全日有望達 1.3 倍門檻`,
+            color: '#fbbf24', bg: 'rgba(245,158,11,0.16)', border: 'rgba(245,158,11,0.5)'
+          };
+        }
+        return {
+          title: `突破觀察（量能尚不足）：站上生命線 +${fmtNum(distPct, 2)}%（預估 ${fmtNum(estLots, 0)} 張 = ${fmtNum(estPrevRatio, 2)}x 前日 <1.3x）`,
+          detail: `${slopeText} ｜ ${dualAlign} ｜ 目前量 ${fmtNum(prevVolRatio, 2)}x，須留意補量至前日 1.3 倍以上才算有效`,
+          color: '#94a3b8', bg: 'rgba(148,163,184,0.14)', border: 'rgba(148,163,184,0.38)'
         };
       }
 
@@ -3031,7 +3079,19 @@
           const lowVolWarn = avgLots < 3000
             ? `<span style="color:#fbbf24;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.5);padding:1px 7px;border-radius:5px;font-weight:700;">⚠️ 警告：日均量小於 3,000 張，成交量太少，均線容易失真</span>`
             : `<span style="color:#34d399;">(流動性充足)</span>`;
-          avgVolHtml = `<div style="width:100%;margin-top:2px;">📊 20日日均量：<b style="color:${avgLots < 3000 ? '#fbbf24' : 'var(--text)'};">${fmtNum(avgLots, 0)} 張</b> ${lowVolWarn}</div>`;
+          let estVolStr = '';
+          const lastBar = candles[candles.length - 1];
+          const prevBar = candles.length >= 2 ? candles[candles.length - 2] : null;
+          if (lastBar && prevBar && prevBar.volume > 0) {
+            const isIntra = (lastBar.time === todayTwStr && twHhmm >= 900 && twHhmm < 1330);
+            const estV = isIntra ? calcTwEstVolumeClient(lastBar.volume) : lastBar.volume;
+            const estLots = Math.round(estV / 1000);
+            const prevLots = Math.round(prevBar.volume / 1000);
+            const estR = estV / prevBar.volume;
+            const rCls = estR >= 1.3 ? 'is-up' : 'is-flat';
+            estVolStr = ` ｜ ⚡ ${isIntra ? '今日預估量' : '今日量'}：<b class="${rCls}">${fmtNum(estLots, 0)} 張</b>（前日 ${fmtNum(prevLots, 0)} 張・<b class="${rCls}">${fmtNum(estR, 2)}x</b>${estR >= 1.3 ? ' ≥1.3x達標' : ' <1.3x'}）`;
+          }
+          avgVolHtml = `<div style="width:100%;margin-top:2px;">📊 20日日均量：<b style="color:${avgLots < 3000 ? '#fbbf24' : 'var(--text)'};">${fmtNum(avgLots, 0)} 張</b> ${lowVolWarn}${estVolStr}</div>`;
         }
         statsEl.innerHTML = `
           <span>📈 突破+1~1.5%(量≥前日1.3倍)隔日續漲率：</span>
