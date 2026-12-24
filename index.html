@@ -2603,7 +2603,7 @@
     }
 
     let jhnMonthlyMap = (() => {
-      try { return JSON.parse(localStorage.getItem('chart_jhn_monthly_v1') || '{}') || {}; } catch { return {}; }
+      try { return JSON.parse(localStorage.getItem('chart_jhn_monthly_v2') || '{}') || {}; } catch { return {}; }
     })();
 
     function resetJhnMa() {
@@ -2613,7 +2613,7 @@
       delete jhnMonthlyMap[`${currentChartSym}:${currentChartRange}`];
       try {
         localStorage.setItem('chart_jhn_custom_v2', JSON.stringify(jhnCustomMap));
-        localStorage.setItem('chart_jhn_monthly_v1', JSON.stringify(jhnMonthlyMap));
+        localStorage.setItem('chart_jhn_monthly_v2', JSON.stringify(jhnMonthlyMap));
       } catch {}
       renderChartData(lastChartData);
     }
@@ -2671,10 +2671,11 @@
           if (!m || !pm) continue;
           const c = candles[i], pc = candles[i - 1];
           const volRatio = volMa[i] > 0 ? (c.volume / volMa[i]) : 1;
-          const isHighVol = volRatio >= 1.15;
+          const prevVolRatio = pc.volume > 0 ? (c.volume / pc.volume) : 1;
+          const isHighVol = prevVolRatio >= 1.3 || volRatio >= 1.3;
           const pctAbove = ((c.close - m) / m) * 100;
-          // 1) 實戰買點：帶量站上均線 +1%~1.5% 以上（或昨日未站穩、今日強勢站上 >= +1%）
-          const buyBreakout = pctAbove >= 1.0 && (pc.close <= pm * 1.01) && (volRatio >= 1.05 || pctAbove >= 1.5);
+          // 1) 實戰買點：帶量（>=前日1.3倍）站上均線 +1%~1.5% 以上
+          const buyBreakout = pctAbove >= 1.0 && (pc.close <= pm * 1.01) && (prevVolRatio >= 1.3);
           // 2) 反二日法則(假跌破)：昨日跌破均線，今日未破昨低且止跌回穩
           const antiBear2Day = pc.close < pm && c.low >= pc.low && (c.close >= c.open || c.close >= m);
           // 3) 實戰賣點：跌破均線 -1% 以下，或二日法則確認跌破（連兩日低於均線且今日再破昨低）
@@ -2725,7 +2726,7 @@
       const shortN = scanBestMaInRange(recentCandles, 12, 32, 16, 25, 130);
       const longN = len >= 50 ? scanBestMaInRange(recentCandles, Math.max(38, shortN + 15), 85, 48, 65, 130) : Math.min(55, len - 5);
       jhnMonthlyMap[cacheKey] = { month: curMonth, shortN, longN };
-      try { localStorage.setItem('chart_jhn_monthly_v1', JSON.stringify(jhnMonthlyMap)); } catch {}
+      try { localStorage.setItem('chart_jhn_monthly_v2', JSON.stringify(jhnMonthlyMap)); } catch {}
       return { shortN, longN, month: curMonth };
     }
 
@@ -2738,8 +2739,9 @@
         const m = sma[i], pm = sma[i - 1];
         if (m == null || pm == null || m <= 0 || pm <= 0) continue;
         const c = candles[i], pc = candles[i - 1], nextC = candles[i + 1];
-        // 由下往上突破：前日收在均線下方或平盤，當日盤中/收盤突破均線上 1%~1.5%
-        const crossedUp = pc.close <= pm && c.high >= m * 1.01 && c.close > m;
+        // 由下往上突破：前日收在均線下方或平盤，當日盤中/收盤突破均線上 1%~1.5% 且成交量 >= 前日 1.3 倍
+        const volOk = pc.volume > 0 ? (c.volume >= pc.volume * 1.3) : true;
+        const crossedUp = pc.close <= pm && c.high >= m * 1.01 && c.close > m && volOk;
         if (!crossedUp) continue;
         const buyPrice = (c.close >= m * 1.01 && c.close <= m * 1.015)
           ? c.close
@@ -2777,8 +2779,9 @@
       for (let k = Math.max(0, i - 19); k <= i; k++) { avgV += (candles[k].volume || 0); cntV++; }
       avgV = cntV > 0 ? avgV / cntV : 0;
       const volRatio = avgV > 0 ? (c.volume / avgV) : 1;
-      const hasVol = avgV > 0 ? (volRatio >= 1.1) : true;
-      const volDesc = avgV > 0 ? (volRatio >= 1.15 ? '帶量' : (volRatio <= 0.85 ? '量縮' : '量平')) : '無即時量';
+      const prevVolRatio = pc.volume > 0 ? (c.volume / pc.volume) : 1;
+      const hasVol = pc.volume > 0 ? (prevVolRatio >= 1.3) : (avgV > 0 ? volRatio >= 1.3 : true);
+      const volDesc = pc.volume > 0 ? `量${fmtNum(prevVolRatio, 2)}x(${prevVolRatio >= 1.3 ? '≥1.3x' : '<1.3x'})` : '無即時量';
 
       // 檢查近 7 根是否反覆穿過短均線（盤整/均線糾結特徵）
       let crosses = 0;
@@ -2791,9 +2794,9 @@
       const dualAlign = (l !== null) ? (s >= l ? '短>長(多頭排列)' : '短<長(空頭排列)') : '';
       const slopeText = `短${shortN}MA:${fmtNum(s, dec)}(${sSlopeUp ? '上彎' : '下彎'})`;
 
-      // 1. 剛剛帶量突破短均線 +1%~1.5% 以上（新買點成立）
+      // 1. 剛剛帶量（>=前日1.3倍）突破短均線 +1%~1.5% 以上（新買點成立）
       const wasBelowOrNear = pc.close <= ps * 1.01;
-      if (distPct >= 1.0 && wasBelowOrNear && (hasVol || distPct >= 1.5)) {
+      if (distPct >= 1.0 && wasBelowOrNear && hasVol) {
         const note = (l !== null && s < l && !lSlopeUp) ? '（短<長屬反彈，嚴守2~4%停損）' : '（嚴守生命線或2~4%停損）';
         return {
           title: `買進訊號成立：帶量站上生命線 +${fmtNum(distPct, 2)}%（達1%~1.5%門檻·${volDesc}）`,
@@ -3012,7 +3015,7 @@
         const l6 = calcMaBreakoutWinRate(candles, jhnLongFull, 130);
         const lAll = calcMaBreakoutWinRate(candles, jhnLongFull, candles.length);
         statsEl.innerHTML = `
-          <span>📈 突破+1~1.5%隔日續漲率：</span>
+          <span>📈 突破+1~1.5%(量≥前日1.3倍)隔日續漲率：</span>
           <span>短 ${jhnShortN}MA [近6月 ${fmtWinRateTag(s6)}｜全區間 ${fmtWinRateTag(sAll)}]</span>
           <span>長 ${jhnLongN}MA [近6月 ${fmtWinRateTag(l6)}｜全區間 ${fmtWinRateTag(lAll)}]</span>
         `;
