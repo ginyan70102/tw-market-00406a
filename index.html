@@ -3014,10 +3014,30 @@
         const sAll = calcMaBreakoutWinRate(candles, jhnShortFull, candles.length);
         const l6 = calcMaBreakoutWinRate(candles, jhnLongFull, 130);
         const lAll = calcMaBreakoutWinRate(candles, jhnLongFull, candles.length);
+        let avgVolHtml = '';
+        if (/\.(TW|TWO)$/i.test(currentChartSym) && candles.length > 0) {
+          const nowTw = new Date(Date.now() + 8 * 3600 * 1000);
+          const todayTwStr = nowTw.toISOString().slice(0, 10);
+          const twHhmm = nowTw.getUTCHours() * 100 + nowTw.getUTCMinutes();
+          const lastIsPartial = (candles[candles.length - 1].time === todayTwStr && twHhmm < 1330 && candles.length >= 2);
+          const endIdx = lastIsPartial ? candles.length - 2 : candles.length - 1;
+          const startIdx = Math.max(0, endIdx - 19);
+          let vSum = 0, vCnt = 0;
+          for (let k = startIdx; k <= endIdx; k++) {
+            vSum += (candles[k].volume || 0);
+            vCnt++;
+          }
+          const avgLots = vCnt > 0 ? (vSum / vCnt) / 1000 : 0;
+          const lowVolWarn = avgLots < 3000
+            ? `<span style="color:#fbbf24;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.5);padding:1px 7px;border-radius:5px;font-weight:700;">⚠️ 警告：日均量小於 3,000 張，成交量太少，均線容易失真</span>`
+            : `<span style="color:#34d399;">(流動性充足)</span>`;
+          avgVolHtml = `<div style="width:100%;margin-top:2px;">📊 20日日均量：<b style="color:${avgLots < 3000 ? '#fbbf24' : 'var(--text)'};">${fmtNum(avgLots, 0)} 張</b> ${lowVolWarn}</div>`;
+        }
         statsEl.innerHTML = `
           <span>📈 突破+1~1.5%(量≥前日1.3倍)隔日續漲率：</span>
           <span>短 ${jhnShortN}MA [近6月 ${fmtWinRateTag(s6)}｜全區間 ${fmtWinRateTag(sAll)}]</span>
           <span>長 ${jhnLongN}MA [近6月 ${fmtWinRateTag(l6)}｜全區間 ${fmtWinRateTag(lAll)}]</span>
+          ${avgVolHtml}
         `;
       }
 
