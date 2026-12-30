@@ -1242,8 +1242,10 @@ async function getEtf00406aNav(etfCode = '00406A') {
     ctbc.marketPrice = c00406.price;
   }
 
-  const todayStr = getTwDateParts().dateStr;
-  const useCtbcFallbackBase = (cons.date !== todayStr && ctbc.ok && ctbc.prevNav > 0);
+  const twPartsToday = getTwDateParts();
+  const todayStr = twPartsToday.dateStr;
+  const todayYyyymmdd = twPartsToday.yyyymmdd;
+  const useCtbcFallbackBase = (cons.date !== todayStr && ctbc.ok && ctbc.date === todayYyyymmdd && ctbc.prevNav > 0);
   let mdjNav = null;
   if (cons.date !== todayStr && !useCtbcFallbackBase) {
     mdjNav = await fetchMoneyDjLatestNav(code);
@@ -1253,7 +1255,7 @@ async function getEtf00406aNav(etfCode = '00406A') {
   const baseNav = useCtbcFallbackBase
     ? Number(ctbc.prevNav)
     : (useMdjFallbackBase ? Number(mdjNav.nav) : Number(cons.nav?.navPerUnit || 0));
-  const baseNavDate = useMdjFallbackBase ? mdjNav.navDate : cons.date;
+  const baseNavDate = useMdjFallbackBase ? mdjNav.navDate : '';
   const baseNavStale = (cons.date !== todayStr && !useCtbcFallbackBase && !useMdjFallbackBase);
   const totalAum = (useCtbcFallbackBase || useMdjFallbackBase) ? (units * baseNav) : Number(cons.nav?.totalNetAssets || units * baseNav);
 
