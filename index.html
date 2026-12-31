@@ -4002,7 +4002,7 @@
           const rTone = (rRatio !== null && rRatio !== undefined) ? dirClass(rRatio) : 'is-flat';
           cf.innerHTML = `
             <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);font-family:var(--mono);font-size:0.76rem;">
-              <div style="color:var(--gold);font-weight:700;font-family:inherit;">大台未平倉（今日增減）</div>
+              <div style="color:var(--gold);font-weight:700;font-family:inherit;">大台未平倉 ${ti.date ? '(' + ti.date + ')' : ''}（今日增減）</div>
               <div>外資：${fmtSignedNum(fNet, ' 口')}（今日 ${fmtSignedNum(fDay, ' 口')}）</div>
               <div>投信：${fmtSignedNum(tNet, ' 口')} ｜ 自營：${fmtSignedNum(dNet, ' 口')}</div>
             </div>
@@ -4024,7 +4024,7 @@
           const pcCls = pc.ok ? (pc.oiRatio >= 100 ? 'is-up' : 'is-down') : 'is-flat';
           co.innerHTML = `
             <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);font-family:var(--mono);font-size:0.76rem;">
-              <div style="color:var(--gold);font-weight:700;font-family:inherit;">臺指選擇權三大法人未平倉</div>
+              <div style="color:var(--gold);font-weight:700;font-family:inherit;">臺指選擇權三大法人未平倉 ${oi.date ? '(' + oi.date + ')' : ''}</div>
               <div>外資：${fmtSignedNum(fNet, ' 口')}（${fmtSignedYi(fAmt)}）</div>
               <div>自營：${fmtSignedNum(dNet, ' 口')}（${fmtSignedYi(dAmt)}）｜ 投信：${fmtSignedNum(tNet, ' 口')}</div>
             </div>
@@ -4121,6 +4121,7 @@
     fetchAll();
     fetchBriefing();
     fetchInstitutional();
+    setInterval(() => fetchInstitutional(false), 180000);
     fetchBreakoutScan();
     syncDailyConstituents();
   </script>

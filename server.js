@@ -1775,6 +1775,8 @@ function parseNumSafe(s) {
 function parseTaifexThreeInst(html, targetName) {
   const res = {};
   if (!html) return res;
+  const dm = html.match(/(\d{4}\/\d{2}\/\d{2})/);
+  if (dm) res.date = dm[1];
   const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
   const startIdx = rows.findIndex(r => r.includes(targetName));
   if (startIdx < 0) return res;
